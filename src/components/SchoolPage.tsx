@@ -76,7 +76,7 @@ export function SchoolPage({ page }: SchoolPageProps) {
   const shouldReduceMotion = useReducedMotion();
 
   // School-page galleries are served from SQLite via the public API (not browser storage).
-  const isNursery = page.title === "Nursery";
+  const isNursery = page.title === "Nursery" || page.title === "Nursery and Primary";
   const isPrimary = page.title === "Primary";
   const isHigher = page.title === "Higher Secondary";
   const nurseryClasses = useSchoolGallery(GALLERY_KEYS.nurseryClasses, isNursery);
@@ -86,7 +86,6 @@ export function SchoolPage({ page }: SchoolPageProps) {
   const primaryLearning = useSchoolGallery(GALLERY_KEYS.primaryLearning, isPrimary);
   const primaryExtracurricular = useSchoolGallery(GALLERY_KEYS.primaryExtracurricular, isPrimary);
   const higherClasses = useSchoolGallery(GALLERY_KEYS.higherSecondaryClasses, isHigher);
-  const higherLearning = useSchoolGallery(GALLERY_KEYS.higherSecondaryLearning, isHigher);
   const higherExtracurricular = useSchoolGallery(GALLERY_KEYS.higherSecondaryExtracurricular, isHigher);
 
   // Gallery data by section (keyed by section.id)
@@ -98,12 +97,11 @@ export function SchoolPage({ page }: SchoolPageProps) {
     "primary-learning": primaryLearning,
     "primary-extracurricular": primaryExtracurricular,
     "higher-classes": higherClasses,
-    "higher-learning": higherLearning,
     "higher-extracurricular": higherExtracurricular,
   };
 
   const isPrimaryPage = page.title === "Primary";
-  const isNurseryPage = page.title === "Nursery";
+  const isNurseryPage = page.title === "Nursery" || page.title === "Nursery and Primary";
   const isHigherSecondaryPage = page.title === "Higher Secondary";
 
   // About sections from SQLite & Cloudinary
@@ -235,7 +233,7 @@ function SectionWithContentItems({
         delay: shouldReduceMotion || false ? 0 : 0.45,
         ease: [0.16, 1, 0.3, 1],
       }}
-      className={`scroll-mt-24 rounded-3xl border border-school-navy/8 p-7 shadow-[0_10px_35px_rgba(11,23,54,0.04)] sm:p-10 ${
+      className={`!scroll-mt-24 sm:!scroll-mt-28 lg:!scroll-mt-44 rounded-3xl border border-school-navy/8 p-7 shadow-[0_10px_35px_rgba(11,23,54,0.04)] sm:p-10 ${
         index % 2 === 0 ? "bg-white" : "bg-school-cream-alt"
       }`}
     >
@@ -269,7 +267,7 @@ function SectionWithContentItems({
             <div className="flex max-h-[28rem] min-h-48 items-center justify-center overflow-hidden rounded-2xl border border-school-navy/8 bg-school-cream-alt">
               <img
                 src={(nurseryAboutData as any).media?.imageUrl || (nurseryAboutData as any).media?.image_url || (nurseryAboutData as any).photo?.dataUrl}
-                alt={(nurseryAboutData as any).media?.alt_text || (nurseryAboutData as any).media?.altText || "Nursery About"}
+                alt={(nurseryAboutData as any).media?.alt_text || (nurseryAboutData as any).media?.altText || "About"}
                 className="max-h-[28rem] w-full object-contain"
               />
             </div>
@@ -310,7 +308,7 @@ function SectionWithContentItems({
             <div className="flex max-h-[28rem] min-h-48 items-center justify-center overflow-hidden rounded-2xl border border-school-navy/8 bg-school-cream-alt">
               <img
                 src={(nurseryPrincipalData as any).imageUrl || (nurseryPrincipalData as any).photo?.dataUrl}
-                alt={(nurseryPrincipalData as any).name || "Nursery Principal"}
+                alt={(nurseryPrincipalData as any).name || "Principal"}
                 className="max-h-[28rem] w-full object-contain"
               />
             </div>
@@ -477,7 +475,6 @@ function SectionWithContentItems({
         section.id === "primary-learning" ||
         section.id === "primary-extracurricular" ||
         section.id === "higher-classes" ||
-        section.id === "higher-learning" ||
         section.id === "higher-extracurricular") &&
         galleryData != null &&
         (galleryData as any).photos.length > 0 && (

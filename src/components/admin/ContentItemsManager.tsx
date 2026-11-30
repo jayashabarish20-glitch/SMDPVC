@@ -203,7 +203,7 @@ export function ContentItemsManager() {
                 className="mt-2 w-full rounded-lg border border-school-navy/20 px-4 py-2 text-school-navy"
               >
                 <option value="home">Home (Group of Schools)</option>
-                <option value="nursery">Nursery</option>
+                <option value="nursery">Nursery and Primary</option>
                 <option value="primary">Primary</option>
               </select>
             </div>

@@ -469,3 +469,32 @@ class Club(UUIDPrimaryKey, TimestampMixin, Base):
         ForeignKey("media.id", ondelete="SET NULL"),
     )
     media: Mapped["Media | None"] = relationship(back_populates="clubs")
+
+
+class HomeGalleryItem(UUIDPrimaryKey, TimestampMixin, Base):
+    """Home Page dynamic image gallery items with photo, title, and description."""
+    __tablename__ = "home_gallery_items"
+    __table_args__ = (
+        CheckConstraint("display_order >= 0", name="nonnegative_home_gallery_display_order"),
+        Index("ix_home_gallery_items_display_order", "display_order"),
+    )
+
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    display_order: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
+    )
+    is_active: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default="true",
+    )
+    media_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("media.id", ondelete="SET NULL"),
+    )
+    media: Mapped["Media | None"] = relationship(back_populates="home_gallery_items")
+

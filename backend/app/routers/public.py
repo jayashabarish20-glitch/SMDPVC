@@ -6,10 +6,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app.database import get_db
-from app.models.content import ContentItem, LeadershipProfile, AboutSection, Topper, Achievement, Alumni, Sport, SportsAchievementPhoto, AcademicInformation, Club
+from app.models.content import ContentItem, LeadershipProfile, AboutSection, Topper, Achievement, Alumni, Sport, SportsAchievementPhoto, AcademicInformation, Club, HomeGalleryItem
 from app.models.content_record import ContentRecord
 from app.models.media import Media, PhotoConfiguration
-from app.schemas.content import ContentItemRead, LeadershipProfileRead, AboutSectionRead, TopperRead, AchievementRead, AlumniRead, SportRead, SportsAchievementPhotoRead, AcademicInformationRead, ClubRead
+from app.schemas.content import ContentItemRead, LeadershipProfileRead, AboutSectionRead, TopperRead, AchievementRead, AlumniRead, SportRead, SportsAchievementPhotoRead, AcademicInformationRead, ClubRead, HomeGalleryItemRead
 from app.schemas.content_record import ContentRecordRead
 from app.schemas.media import PhotoConfigurationRead
 from app.services import content_item_service, content_record_service
@@ -238,3 +238,25 @@ async def list_public_clubs(
             club.media_id = None
     session.expunge_all()
     return clubs_list
+
+
+@router.get("/gallery", response_model=list[HomeGalleryItemRead])
+async def list_public_gallery(
+    session: DatabaseSession,
+) -> list[HomeGalleryItem]:
+    """List active home gallery items ordered by display_order."""
+    query = (
+        select(HomeGalleryItem)
+        .options(joinedload(HomeGalleryItem.media))
+        .where(HomeGalleryItem.is_active.is_(True))
+        .order_by(HomeGalleryItem.display_order.asc(), HomeGalleryItem.created_at.desc())
+    )
+    result = await session.scalars(query)
+    items_list = list(result.unique().all())
+    for item in items_list:
+        if item.media is not None and item.media.deletion_pending:
+            item.media = None
+            item.media_id = None
+    session.expunge_all()
+    return items_list
+

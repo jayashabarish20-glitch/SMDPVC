@@ -68,15 +68,14 @@ button {
   a {
     color: inherit;
   }
+  section[id] {
+    scroll-margin-top: 5rem;
+  }
 }
 
 :where(a, button, input, select, textarea):focus-visible {
   outline: 3px solid var(--color-school-gold);
   outline-offset: 3px;
-}
-
-section[id] {
-  scroll-margin-top: 5rem;
 }
 
 .school-skip-link {
@@ -309,3 +308,36 @@ section[id] {
     transform: none;
   }
 }
+
+/* Full-Width Navigation Bar */
+.school-navbar-fullwidth {
+  width: 100%;
+  width: 100vw;
+  box-sizing: border-box;
+}
+
+@media (min-width: 640px) {
+  .school-navbar-fullwidth:not(.school-navbar-section) {
+    height: 120px !important;
+    min-height: 120px !important;
+  }
+}
+
+/* Scoped School Section Navigation Bar (Nursery, Primary, Higher Secondary) */
+.school-navbar-section {
+  width: 100%;
+  width: 100vw;
+  box-sizing: border-box;
+  height: auto !important;
+  min-height: auto !important;
+}
+
+/* Hide scrollbar for clean horizontal link navigation */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+

@@ -87,6 +87,9 @@ class Media(UUIDPrimaryKey, TimestampMixin, Base):
         back_populates="media"
     )
     clubs: Mapped[list["Club"]] = relationship(back_populates="media")
+    home_gallery_items: Mapped[list["HomeGalleryItem"]] = relationship(
+        back_populates="media"
+    )
 
 
 class PhotoConfiguration(UUIDPrimaryKey, TimestampMixin, Base):

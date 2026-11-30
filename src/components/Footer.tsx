@@ -1,8 +1,16 @@
-import { navItems } from "../data";
 import { Icon } from "./Icon";
 
+const footerNavItems = [
+  { label: "Home", id: "home" },
+  { label: "Our Foundation", id: "foundation" },
+  { label: "Leadership", id: "leadership" },
+  { label: "School Sections", id: "school-sections" },
+  { label: "Infrastructure", id: "infrastructure" },
+  { label: "Enquiry", id: "enquiry" },
+];
+
 const schoolLinks = [
-  { label: "Nursery", href: "/nursery" },
+  { label: "Nursery and Primary", href: "/nursery" },
   { label: "Primary", href: "/primary" },
   { label: "Higher Secondary", href: "/higher-secondary" },
 ];
@@ -35,7 +43,7 @@ export function Footer() {
               Home
             </h4>
             <div className="mt-4 flex flex-col space-y-2.5">
-              {navItems.map((item) => (
+              {footerNavItems.map((item) => (
                 <a
                   key={item.id}
                   href={item.id === "home" ? "/" : `/#${item.id}`}

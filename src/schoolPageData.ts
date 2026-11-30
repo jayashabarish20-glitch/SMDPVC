@@ -33,18 +33,18 @@ const editablePlaceholder =
 
 export const schoolPages: Record<string, SchoolPageConfig> = {
   nursery: {
-    title: "Nursery",
+    title: "Nursery and Primary",
     hero: {
       images: [campusImages.hero[0], campusImages.sports, campusImages.principal],
       slides: [
-        { badge: "Nursery", title: "A Warm Start to Learning", description: "Explore the Nursery section. Add a school-approved introduction and learning environment details here." },
-        { badge: "Discover", title: "Room to Explore and Grow", description: "Share confirmed information about the Nursery learning spaces and early experiences here." },
-        { badge: "Every Day", title: "Learning Through New Experiences", description: "Add details about the activities and daily learning experiences offered in Nursery." },
+        { badge: "Nursery and Primary", title: "A Warm Start to Learning", description: "Explore the Nursery and Primary section. Add a school-approved introduction and learning environment details here." },
+        { badge: "Discover", title: "Room to Explore and Grow", description: "Share confirmed information about the Nursery and Primary learning spaces and early experiences here." },
+        { badge: "Every Day", title: "Learning Through New Experiences", description: "Add details about the activities and daily learning experiences offered in Nursery and Primary." },
       ],
       firstSectionId: "nursery-about",
     },
     sections: [
-      { id: "nursery-about", title: "About Nursery", description: editablePlaceholder },
+      { id: "nursery-about", title: "About", description: editablePlaceholder },
       { id: "nursery-principal", title: "Principal", description: editablePlaceholder },
       { id: "nursery-classes", title: "Classes", description: editablePlaceholder },
       { id: "nursery-learning", title: "Learning Activities", description: editablePlaceholder },
@@ -88,7 +88,7 @@ export const schoolPages: Record<string, SchoolPageConfig> = {
       firstSectionId: "higher-about",
     },
     sections: [
-      { id: "higher-about", title: "About Higher Secondary", description: editablePlaceholder },
+      { id: "higher-about", title: "About", description: editablePlaceholder },
       { id: "higher-principal", title: "Principal", description: editablePlaceholder },
       {
         id: "higher-courses",
@@ -98,7 +98,6 @@ export const schoolPages: Record<string, SchoolPageConfig> = {
       },
       { id: "higher-classes", title: "Classes", description: editablePlaceholder },
       { id: "higher-academic-information", title: "Academic Information", description: editablePlaceholder },
-      { id: "higher-learning", title: "Learning Activities", description: editablePlaceholder },
       { id: "higher-achievers", title: "Achievers", description: editablePlaceholder },
       { id: "higher-alumni", title: "Alumni Details", description: editablePlaceholder },
       { id: "higher-sports", title: "Sports Categories", description: editablePlaceholder },

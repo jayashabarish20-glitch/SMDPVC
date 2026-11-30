@@ -7,8 +7,8 @@ import { LegacyImportNotice } from './LegacyImportNotice';
 const sections = [
   {
     id: 'nursery',
-    title: 'Nursery Section Card',
-    description: 'Home page card image for Nursery section (16:10 aspect ratio)',
+    title: 'Nursery and Primary Section Card',
+    description: 'Home page card image for Nursery and Primary section (16:10 aspect ratio)',
   },
   {
     id: 'primary',
