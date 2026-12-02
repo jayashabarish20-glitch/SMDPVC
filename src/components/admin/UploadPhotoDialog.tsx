@@ -43,7 +43,7 @@ export function UploadPhotoDialog({
   const busy = isLoading || uploadLock.isLocked;
 
   const handleFileSelect = (file: File) => {
-    if (uploadLock.inFlightRef.current || isLoading) return;
+    if (uploadLock.inFlightRef.current || busy) return;
     setValidationError(null);
 
     // Validate
@@ -65,6 +65,7 @@ export function UploadPhotoDialog({
 
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
+    if (uploadLock.inFlightRef.current || busy) return;
     setIsDragOver(true);
   };
 
@@ -75,6 +76,7 @@ export function UploadPhotoDialog({
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragOver(false);
+    if (uploadLock.inFlightRef.current || busy) return;
 
     const file = e.dataTransfer.files?.[0];
     if (file) {
@@ -83,6 +85,7 @@ export function UploadPhotoDialog({
   };
 
   const handleFileInput = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (uploadLock.inFlightRef.current || busy) return;
     const file = e.target.files?.[0];
     if (file) {
       handleFileSelect(file);
@@ -90,7 +93,7 @@ export function UploadPhotoDialog({
   };
 
   const handleUpload = async () => {
-    if (isLoading || !selectedFile) return;
+    if (uploadLock.inFlightRef.current || busy || !selectedFile) return;
 
     const finalAltText = altText.trim() || "Photo from admin";
     const validation = validatePhotoUpload(selectedFile, finalAltText);
@@ -116,7 +119,7 @@ export function UploadPhotoDialog({
   };
 
   const handleClose = () => {
-    if (uploadLock.inFlightRef.current || isLoading) return;
+    if (uploadLock.inFlightRef.current || busy) return;
     setSelectedFile(null);
     setAltText("");
     setPreview(null);
@@ -136,7 +139,7 @@ export function UploadPhotoDialog({
           <h2 className="text-xl font-bold text-school-navy">{title}</h2>
           <button
             onClick={handleClose}
-            disabled={isLoading}
+            disabled={busy}
             className="rounded-lg p-2 text-school-navy/50 transition-colors hover:bg-school-navy/10 disabled:opacity-50"
           >
             <Icon name="x" className="h-5 w-5" />
@@ -191,7 +194,7 @@ export function UploadPhotoDialog({
               type="file"
               accept={getAllowedFileTypesString()}
               onChange={handleFileInput}
-              disabled={isLoading}
+              disabled={busy}
               className="hidden"
             />
 
@@ -199,12 +202,16 @@ export function UploadPhotoDialog({
               onDragOver={handleDragOver}
               onDragLeave={handleDragLeave}
               onDrop={handleDrop}
-              onClick={() => fileInputRef.current?.click()}
+              onClick={() => {
+                if (!busy && !uploadLock.inFlightRef.current) {
+                  fileInputRef.current?.click();
+                }
+              }}
               className={`mb-6 flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed p-8 transition-colors ${
                 isDragOver
                   ? "border-school-gold bg-school-gold/10"
                   : "border-school-navy/20 hover:border-school-gold/40"
-              } ${isLoading ? "pointer-events-none opacity-50" : ""}`}
+              } ${busy ? "pointer-events-none opacity-50" : ""}`}
             >
               <Icon name="image" className="mb-3 h-10 w-10 text-school-gold" />
               <p className="text-center text-sm font-medium text-school-navy">
@@ -225,7 +232,7 @@ export function UploadPhotoDialog({
           <textarea
             value={altText}
             onChange={(e) => setAltText(e.target.value)}
-            disabled={isLoading}
+            disabled={busy}
             placeholder="Describe what the photo shows..."
             maxLength={500}
             className="w-full rounded-lg border border-school-navy/10 px-3 py-2 text-sm placeholder-school-muted/50 focus:border-school-gold focus:outline-none disabled:opacity-50"
@@ -240,21 +247,21 @@ export function UploadPhotoDialog({
         <div className="flex gap-3">
           <button
             onClick={handleClose}
-            disabled={isLoading}
+            disabled={busy}
             className="flex-1 rounded-lg border border-school-navy/20 px-4 py-2.5 text-sm font-medium text-school-navy transition-colors hover:bg-school-navy/5 disabled:opacity-50"
           >
             Cancel
           </button>
           <button
             onClick={handleUpload}
-            disabled={!selectedFile || !altText.trim() || isLoading}
+            disabled={!selectedFile || !altText.trim() || busy}
             className={`flex-1 flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium text-white transition-colors ${
-              !selectedFile || !altText.trim() || isLoading
+              !selectedFile || !altText.trim() || busy
                 ? "cursor-not-allowed bg-school-gold/50"
                 : "bg-school-gold hover:bg-school-gold-hover"
             }`}
           >
-            {isLoading ? (
+            {busy ? (
               <>
                 <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
                 Uploading...
