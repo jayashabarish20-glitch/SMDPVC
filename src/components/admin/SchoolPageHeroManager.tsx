@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { usePhotoKey } from '../../hooks/usePhotoKey';
 import type { PhotoMetadata } from '../../data/photoService';
 import type { KeyedPhoto } from '../../services/photoKeyApi';
@@ -9,6 +8,7 @@ import {
   removeKeyedPhoto,
   reorderKeyedPhotos,
 } from '../../services/photoKeyApi';
+import { createIdempotencyKey, useSingleFlight } from '../../utils/submissionGuard';
 import { SectionHeader } from './SectionHeader';
 import { PhotoGridManager } from './PhotoGridManager';
 import { LegacyImportNotice } from './LegacyImportNotice';
@@ -39,20 +39,20 @@ export function SchoolPageHeroManager({
 }: SchoolPageHeroManagerProps) {
   const configKey = `schoolPageHeroes.${pageKey}`;
   const { photos: backendPhotos, reload, setError, error } = usePhotoKey(configKey);
-  const [busy, setBusy] = useState(false);
+  const busyLock = useSingleFlight();
   const photos = backendPhotos.map(toMetadata);
 
   const run = async (action: () => Promise<void>) => {
-    setBusy(true);
-    setError(null);
-    try {
-      await action();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Action failed. Please try again.');
-    } finally {
-      await reload();
-      setBusy(false);
-    }
+    await busyLock.runExclusive(async () => {
+      setError(null);
+      try {
+        await action();
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : 'Action failed. Please try again.');
+      } finally {
+        await reload();
+      }
+    });
   };
 
   return (
@@ -75,19 +75,19 @@ export function SchoolPageHeroManager({
           title={`${pageTitle} Hero Images`}
           photos={photos}
           onAddPhoto={(photo) => {
-            if (busy) return;
+            if (busyLock.inFlightRef.current) return;
             void run(async () => {
               const file = await dataUrlToFile(photo.dataUrl as string, photo.filename || 'photo.jpg');
-              await addKeyedPhoto(file, configKey, nextOrder(backendPhotos));
+              await addKeyedPhoto(file, configKey, nextOrder(backendPhotos), '', createIdempotencyKey());
             });
           }}
           onRemovePhoto={(id) => {
             const target = backendPhotos.find((p) => p.configId === id);
-            if (!target || busy) return;
+            if (!target || busyLock.inFlightRef.current) return;
             void run(() => removeKeyedPhoto(target.configId, target.mediaId));
           }}
           onReorderPhotos={(reordered) => {
-            if (busy) return;
+            if (busyLock.inFlightRef.current) return;
             void run(() => reorderKeyedPhotos(configKey, reordered.map((p) => p.id)));
           }}
           emptyMessage={`No hero images added for ${pageTitle} yet.`}

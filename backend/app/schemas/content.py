@@ -456,6 +456,31 @@ class ClubRead(EntityRead):
     media: MediaRead | None = None
 
 
+class HomeGalleryItemCreate(Schema):
+    title: str = Field(min_length=1, max_length=200)
+    description: str = ""
+    display_order: int = Field(default=0, ge=0)
+    is_active: bool = True
+    media_id: UUID | None = None
+
+
+class HomeGalleryItemUpdate(Schema):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = None
+    display_order: int | None = Field(default=None, ge=0)
+    is_active: bool | None = None
+    media_id: UUID | None = None
+
+
+class HomeGalleryItemRead(EntityRead):
+    title: str
+    description: str
+    display_order: int
+    is_active: bool
+    media_id: UUID | None
+    media: MediaRead | None = None
+
+
 __all__ = [
     "AcademicInformationCreate",
     "AcademicInformationRead",
@@ -482,6 +507,9 @@ __all__ = [
     "GalleryImageCreate",
     "GalleryImageRead",
     "GalleryImageUpdate",
+    "HomeGalleryItemCreate",
+    "HomeGalleryItemRead",
+    "HomeGalleryItemUpdate",
     "LeadershipProfileCreate",
     "LeadershipProfileCreateNew",
     "ReorderRequest",

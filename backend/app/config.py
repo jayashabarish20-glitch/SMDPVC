@@ -83,11 +83,13 @@ class Settings(BaseSettings):
         min_length=1,
         validation_alias="GEMINI_MODEL",
     )
-    # Comma-separated, tried in order. Verified on this API key 2026-11-25: gemini-3.5-flash-lite
-    # (primary) and gemini-3.5-flash generated text; gemini-3.1-flash-lite worked earlier the same
-    # day but was returning 503 "high demand". GEMINI_FALLBACK_MODEL (singular) is still accepted.
+    # Comma-separated, tried in order (untried models before retries). Every default generated text
+    # on this API key on 2026-11-25 (verification in the chatbot report): gemini-3.1-flash-lite and
+    # gemini-3.5-flash are fast but were intermittently 503 / 429; gemma-4-31b-it is slow (~15-25 s)
+    # but was available when the others were not, so it is the last resort.
+    # GEMINI_FALLBACK_MODEL (singular) is still accepted.
     gemini_fallback_models: str = Field(
-        default="gemini-3.5-flash,gemini-3.1-flash-lite",
+        default="gemini-3.1-flash-lite,gemini-3.5-flash,gemma-4-31b-it",
         validation_alias=AliasChoices("GEMINI_FALLBACK_MODELS", "GEMINI_FALLBACK_MODEL"),
     )
     # "minimal" | "low" | "medium" | "high" | "default" (model default). Models that reject the
@@ -99,7 +101,7 @@ class Settings(BaseSettings):
     )
     # Max wait for one chunk (first token or between chunks) before giving up on a model.
     gemini_timeout_seconds: float = Field(
-        default=20.0,
+        default=30.0,
         gt=0,
         le=120,
         validation_alias="GEMINI_TIMEOUT_SECONDS",

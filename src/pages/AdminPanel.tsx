@@ -22,7 +22,6 @@ import { PrimaryExtracurricularGalleryManager } from '../components/admin/Primar
 import { InfrastructureGalleryManager } from '../components/admin/InfrastructureGalleryManager';
 import { HigherSecondaryAboutManager } from '../components/admin/HigherSecondaryAboutManager';
 import { HigherSecondaryClassesGalleryManager } from '../components/admin/HigherSecondaryClassesGalleryManager';
-import { HigherSecondaryLearningActivitiesGalleryManager } from '../components/admin/HigherSecondaryLearningActivitiesGalleryManager';
 import { HigherSecondaryExtracurricularGalleryManager } from '../components/admin/HigherSecondaryExtracurricularGalleryManager';
 import { HigherSecondaryAcademicCalendarManager } from '../components/admin/HigherSecondaryAcademicCalendarManager';
 import { CoursesOfferedManager } from '../components/admin/CoursesOfferedManager';
@@ -32,6 +31,7 @@ import { SportsManager } from '../components/admin/SportsManager';
 import { SportsAchievementsManager } from '../components/admin/SportsAchievementsManager';
 import { AcademicInformationManager } from '../components/admin/AcademicInformationManager';
 import { ClubsManager } from '../components/admin/ClubsManager';
+import { ImageGalleryManager } from '../components/admin/ImageGalleryManager';
 
 const NurseryAcademicCalendarManager = lazy(() =>
   import('../components/admin/NurseryAcademicCalendarManager').then((module) => ({
@@ -43,6 +43,7 @@ type AdminSection =
   | 'home-hero'
   | 'leadership'
   | 'school-sections'
+  | 'home-image-gallery'
   | 'content-infrastructure'
   | 'content-nursery-classes'
   | 'content-nursery-learning'
@@ -51,7 +52,6 @@ type AdminSection =
   | 'content-primary-learning'
   | 'content-primary-extracurricular'
   | 'content-hs-classes'
-  | 'content-hs-learning'
   | 'content-hs-extracurricular'
   | 'hero-3d'
   | 'nursery-hero'
@@ -86,14 +86,15 @@ export function AdminPanel() {
       items: [
         { id: '1', label: 'Home Page Hero Carousel', section: 'home-hero' },
         { id: '3', label: 'School Sections Cards', section: 'school-sections' },
+        { id: '3-gallery', label: 'Cultural Fest', section: 'home-image-gallery' },
         { id: '4', label: 'Hero 3D Cards', section: 'hero-3d' },
       ],
     },
     {
       id: 'nursery',
-      title: 'Nursery',
+      title: 'Nursery and Primary',
       items: [
-        { id: '5', label: 'Nursery Page Hero', section: 'nursery-hero' },
+        { id: '5', label: 'Nursery and Primary Hero', section: 'nursery-hero' },
         { id: '5a', label: 'Classes Gallery', section: 'content-nursery-classes' },
         { id: '5b', label: 'Learning Activities Gallery', section: 'content-nursery-learning' },
         { id: '5c', label: 'Extracurricular Gallery', section: 'content-nursery-extracurricular' },
@@ -121,7 +122,6 @@ export function AdminPanel() {
       items: [
         { id: '7', label: 'Higher Secondary Hero', section: 'hs-hero' },
         { id: '7a', label: 'Classes Gallery', section: 'content-hs-classes' },
-        { id: '7b', label: 'Learning Activities Gallery', section: 'content-hs-learning' },
         { id: '7c', label: 'Extracurricular Gallery', section: 'content-hs-extracurricular' },
         { id: '7d', label: 'About', section: 'hs-about' },
         { id: '7e', label: 'Principal', section: 'hs-principal' },
@@ -156,21 +156,22 @@ export function AdminPanel() {
       {activeSection === 'home-hero' && <HomeHeroManager />}
       {activeSection === 'leadership' && <LeadershipPhotosManager />}
       {activeSection === 'school-sections' && <SchoolSectionsManager />}
+      {activeSection === 'home-image-gallery' && <ImageGalleryManager />}
       {activeSection === 'content-infrastructure' && <InfrastructureGalleryManager />}
       {activeSection === 'hero-3d' && <Hero3DCardsManager />}
       {activeSection === 'nursery-hero' && (
         <SchoolPageHeroManager
           pageKey="nursery"
-          pageTitle="Nursery"
+          pageTitle="Nursery and Primary"
           pagePath="/nursery"
-          description="Manage the background images for the Nursery page hero carousel. Add, remove, or reorder images."
+          description="Manage the background images for the Nursery and Primary page hero carousel. Add, remove, or reorder images."
         />
       )}
       {activeSection === 'nursery-academic-calendar' && (
         <Suspense
           fallback={
             <p className="text-sm text-school-muted" role="status">
-              Loading the Nursery calendar manager…
+              Loading the Nursery and Primary calendar manager…
             </p>
           }
         >
@@ -194,7 +195,6 @@ export function AdminPanel() {
       {activeSection === 'content-primary-learning' && <PrimaryLearningActivitiesGalleryManager />}
       {activeSection === 'content-primary-extracurricular' && <PrimaryExtracurricularGalleryManager />}
       {activeSection === 'content-hs-classes' && <HigherSecondaryClassesGalleryManager />}
-      {activeSection === 'content-hs-learning' && <HigherSecondaryLearningActivitiesGalleryManager />}
       {activeSection === 'content-hs-extracurricular' && <HigherSecondaryExtracurricularGalleryManager />}
       {activeSection === 'primary-principal' && <PrimaryPrincipalManager />}
       {activeSection === 'hs-about' && <HigherSecondaryAboutManager />}

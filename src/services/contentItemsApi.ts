@@ -113,22 +113,28 @@ export const contentItemsApi = {
     );
   },
 
-  createItem(data: ContentItemCreate): Promise<ContentItem> {
+  createItem(data: ContentItemCreate, idempotencyKey?: string): Promise<ContentItem> {
     return request<ContentItem>(
       "/admin/content-items",
       {
         method: "POST",
+        headers: idempotencyKey ? { "X-Idempotency-Key": idempotencyKey } : undefined,
         body: JSON.stringify(data),
       },
       true,
     );
   },
 
-  updateItem(id: string, data: ContentItemUpdate): Promise<ContentItem> {
+  updateItem(
+    id: string,
+    data: ContentItemUpdate,
+    idempotencyKey?: string,
+  ): Promise<ContentItem> {
     return request<ContentItem>(
       `/admin/content-items/${id}`,
       {
         method: "PATCH",
+        headers: idempotencyKey ? { "X-Idempotency-Key": idempotencyKey } : undefined,
         body: JSON.stringify(data),
       },
       true,

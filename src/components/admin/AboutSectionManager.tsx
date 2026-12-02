@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { aboutSectionsApi, type AboutSection } from '../../services/aboutSectionsApi';
-import { uploadImage } from '../../services/mediaUploadApi';
+import { useSingleFlight, useUploadOnceCache } from '../../utils/submissionGuard';
 import { Icon } from '../Icon';
 import { SectionHeader } from './SectionHeader';
 
@@ -29,7 +29,9 @@ export function AboutSectionManager({
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [removePhotoPending, setRemovePhotoPending] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
+  const submitLock = useSingleFlight();
+  const mediaCache = useUploadOnceCache();
+  const isSaving = submitLock.isLocked;
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -44,6 +46,7 @@ export function AboutSectionManager({
         setAboutData(null);
         setDescription('');
       }
+      mediaCache.resetAll();
       setPendingFile(null);
       setPreviewUrl(null);
       setRemovePhotoPending(false);
@@ -63,8 +66,10 @@ export function AboutSectionManager({
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (fileInputRef.current) fileInputRef.current.value = '';
-    if (!file) return;
+    if (!file || submitLock.inFlightRef.current || mediaCache.uploadingFileRef.current) return;
 
+    mediaCache.invalidateFile();
+    mediaCache.resetSaveKey();
     setError(null);
     setPendingFile(file);
     setPreviewUrl(URL.createObjectURL(file));
@@ -73,10 +78,13 @@ export function AboutSectionManager({
   };
 
   const handleRemovePhoto = () => {
+    if (submitLock.inFlightRef.current) return;
     if (!deleteConfirm) {
       setDeleteConfirm(true);
       return;
     }
+    mediaCache.invalidateFile();
+    mediaCache.resetSaveKey();
     setPendingFile(null);
     setPreviewUrl(null);
     setRemovePhotoPending(true);
@@ -84,35 +92,37 @@ export function AboutSectionManager({
   };
 
   const handleSave = async () => {
-    setIsSaving(true);
-    setError(null);
-    setSuccessMessage(null);
+    await submitLock.runExclusive(async () => {
+      setError(null);
+      setSuccessMessage(null);
 
-    try {
-      let mediaId = aboutData?.media_id ?? null;
+      try {
+        let mediaId = aboutData?.media_id ?? null;
 
-      // If user uploaded a new photo, upload to Cloudinary via backend
-      if (pendingFile) {
-        const uploaded = await uploadImage(pendingFile, `${title} photo`);
-        mediaId = uploaded.id;
-      } else if (removePhotoPending) {
-        mediaId = null;
+        // If user uploaded a new photo, upload once via backend & reuse media_id on retry
+        if (pendingFile) {
+          mediaId = await mediaCache.uploadOnce(pendingFile, `${title} photo`);
+        } else if (removePhotoPending) {
+          mediaId = null;
+        }
+
+        await aboutSectionsApi.createSection(
+          {
+            section_key: sectionKey,
+            description: description.trim(),
+            media_id: mediaId,
+          },
+          mediaCache.getSaveKey(),
+        );
+
+        mediaCache.resetAll();
+        setSuccessMessage('About section saved successfully to backend & Cloudinary.');
+        setTimeout(() => setSuccessMessage(null), 4000);
+        await loadData();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to save about section');
       }
-
-      await aboutSectionsApi.createSection({
-        section_key: sectionKey,
-        description: description.trim(),
-        media_id: mediaId,
-      });
-
-      setSuccessMessage('About section saved successfully to backend & Cloudinary.');
-      setTimeout(() => setSuccessMessage(null), 4000);
-      await loadData();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save about section');
-    } finally {
-      setIsSaving(false);
-    }
+    });
   };
 
   const currentImageUrl = previewUrl || (removePhotoPending ? null : (aboutData?.media?.image_url ?? (aboutData?.media as any)?.imageUrl));
@@ -139,7 +149,10 @@ export function AboutSectionManager({
           <h3 className="font-serif text-xl font-bold text-school-navy">About Photograph</h3>
           <button
             type="button"
-            onClick={() => fileInputRef.current?.click()}
+            onClick={() => {
+              if (submitLock.inFlightRef.current || mediaCache.uploadingFileRef.current || loading) return;
+              fileInputRef.current?.click();
+            }}
             disabled={isSaving || loading}
             className="inline-flex items-center gap-2 rounded-lg bg-school-gold px-4 py-2.5 text-sm font-semibold text-school-navy transition-colors hover:bg-school-gold-hover disabled:opacity-50"
           >
@@ -192,8 +205,13 @@ export function AboutSectionManager({
           </div>
         ) : (
           <div
-            className="rounded-xl border-2 border-dashed border-school-navy/20 py-14 text-center cursor-pointer hover:border-school-gold/40 transition-colors"
-            onClick={() => fileInputRef.current?.click()}
+            className={`rounded-xl border-2 border-dashed border-school-navy/20 py-14 text-center transition-colors ${
+              isSaving || loading ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:border-school-gold/40'
+            }`}
+            onClick={() => {
+              if (submitLock.inFlightRef.current || mediaCache.uploadingFileRef.current || loading) return;
+              fileInputRef.current?.click();
+            }}
           >
             <Icon name="image" className="mx-auto mb-3 h-10 w-10 text-school-gold/40" />
             <p className="text-sm text-school-muted">No photo yet. Click to upload to Cloudinary.</p>
@@ -208,13 +226,15 @@ export function AboutSectionManager({
         <div>
           <textarea
             value={description}
+            disabled={isSaving}
             onChange={(e) => {
+              mediaCache.resetSaveKey();
               setDescription(e.target.value);
               setDescChanged(true);
             }}
             placeholder="Enter the about section description..."
             rows={5}
-            className="w-full resize-y rounded-lg border border-school-navy/15 bg-school-cream px-3 py-2.5 text-sm text-school-navy placeholder:text-school-muted/60 transition-colors focus:border-school-gold focus:outline-none focus:ring-2 focus:ring-school-gold/20"
+            className="w-full resize-y rounded-lg border border-school-navy/15 bg-school-cream px-3 py-2.5 text-sm text-school-navy placeholder:text-school-muted/60 transition-colors focus:border-school-gold focus:outline-none focus:ring-2 focus:ring-school-gold/20 disabled:opacity-50"
           />
         </div>
 
@@ -222,8 +242,11 @@ export function AboutSectionManager({
           type="button"
           onClick={handleSave}
           disabled={isSaving || (!descChanged && !pendingFile && !removePhotoPending)}
-          className="w-full rounded-lg bg-school-navy px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-school-navy-light disabled:opacity-50 disabled:cursor-not-allowed"
+          className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-school-navy px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-school-navy-light disabled:opacity-50 disabled:cursor-not-allowed"
         >
+          {isSaving && (
+            <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+          )}
           {isSaving ? 'Saving to Database & Cloudinary…' : `Save ${title}`}
         </button>
       </div>

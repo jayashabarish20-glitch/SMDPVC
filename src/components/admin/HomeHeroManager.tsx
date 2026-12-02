@@ -8,6 +8,7 @@ import {
   removeKeyedPhoto,
   reorderKeyedPhotos,
 } from '../../services/photoKeyApi';
+import { createIdempotencyKey, useSingleFlight } from '../../utils/submissionGuard';
 import { SectionHeader } from './SectionHeader';
 import { PhotoGridManager } from './PhotoGridManager';
 import { UploadPhotoDialog } from './UploadPhotoDialog';
@@ -29,39 +30,42 @@ function toMetadata(photo: KeyedPhoto): PhotoMetadata {
 
 export function HomeHeroManager() {
   const [isUploadOpen, setIsUploadOpen] = useState(false);
-  const [isBusy, setIsBusy] = useState(false);
+  const busyLock = useSingleFlight();
+  const isBusy = busyLock.isLocked;
   const { photos: backendPhotos, reload, error, setError } = usePhotoKey(CONFIG_KEY);
   const photos = backendPhotos.map(toMetadata);
 
   const run = async (action: () => Promise<void>): Promise<boolean> => {
-    setIsBusy(true);
-    setError(null);
-    try {
-      await action();
-      return true;
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Action failed. Please try again.');
-      return false;
-    } finally {
-      await reload();
-      setIsBusy(false);
-    }
+    let ok = false;
+    await busyLock.runExclusive(async () => {
+      setError(null);
+      try {
+        await action();
+        ok = true;
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : 'Action failed. Please try again.');
+      } finally {
+        await reload();
+      }
+    });
+    return ok;
   };
 
   const handleUploadPhoto = async (file: File, altText: string) => {
     const ok = await run(() =>
-      addKeyedPhoto(file, CONFIG_KEY, nextOrder(backendPhotos), altText),
+      addKeyedPhoto(file, CONFIG_KEY, nextOrder(backendPhotos), altText, createIdempotencyKey()),
     );
     if (ok) setIsUploadOpen(false);
   };
 
   const handleRemovePhoto = (id: string) => {
     const target = backendPhotos.find((p) => p.configId === id);
-    if (!target) return;
+    if (!target || busyLock.inFlightRef.current) return;
     void run(() => removeKeyedPhoto(target.configId, target.mediaId));
   };
 
   const handleReorderPhotos = (reordered: PhotoMetadata[]) => {
+    if (busyLock.inFlightRef.current) return;
     void run(() => reorderKeyedPhotos(CONFIG_KEY, reordered.map((p) => p.id)));
   };
 

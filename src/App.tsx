@@ -12,6 +12,7 @@ import { Infrastructure } from "./components/Infrastructure";
 import { Leadership } from "./components/Leadership";
 import { SchoolPage } from "./components/SchoolPage";
 import { SchoolSections } from "./components/SchoolSections";
+import { HomeImageGallery } from "./components/HomeImageGallery";
 import { AdminPanel } from "./pages/AdminPanel";
 import { AdminLogin } from "./pages/AdminLogin";
 import { useAuth } from "./hooks/useAuth";
@@ -146,9 +147,10 @@ export function App() {
           ) : (
             <main id="main-content">
               <Hero />
+              <SchoolSections />
+              <HomeImageGallery />
               <About />
               <Leadership />
-              <SchoolSections />
               <Infrastructure />
               <Contact />
             </main>

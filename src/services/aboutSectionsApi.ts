@@ -96,11 +96,12 @@ export const aboutSectionsApi = {
     );
   },
 
-  async createSection(data: AboutSectionCreate): Promise<AboutSection> {
+  async createSection(data: AboutSectionCreate, idempotencyKey?: string): Promise<AboutSection> {
     return request<AboutSection>(
       "/admin/about-sections",
       {
         method: "POST",
+        headers: idempotencyKey ? { "X-Idempotency-Key": idempotencyKey } : undefined,
         body: JSON.stringify(data),
       },
       true,

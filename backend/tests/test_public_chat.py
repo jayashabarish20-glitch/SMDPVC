@@ -296,7 +296,7 @@ class _ApiErr:
     (403, "PERMISSION_DENIED", "", GeminiAuthError),
     (503, "UNAVAILABLE", "", GeminiUnavailableError),
     (504, "DEADLINE_EXCEEDED", "", GeminiUnavailableError),
-    (500, "INTERNAL", "", GeminiError),
+    (500, "INTERNAL", "", GeminiUnavailableError),  # 5xx = temporary provider error
 ])
 def test_api_error_mapping(code, status, message, expected) -> None:
     assert type(_map_api_error(_ApiErr(code, status, message))) is expected

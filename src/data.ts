@@ -45,7 +45,7 @@ export const managementMessages: ManagementMessage[] = [
 
 export const schoolSections = [
   {
-    title: "Nursery",
+    title: "Nursery and Primary",
     description: "Introduction, facilities, classes, and learning activities.",
     href: "/nursery",
     key: "nursery",
@@ -68,7 +68,7 @@ const schoolApprovedNote = "School-approved information to be added.";
 
 export const schoolPageContent = {
   nursery: {
-    title: "Nursery",
+    title: "Nursery and Primary",
     sections: [
       {
         id: "nursery-introduction",
@@ -264,8 +264,7 @@ export const navItems = [
   { label: "Our Foundation", id: "foundation" },
   { label: "Leadership", id: "leadership" },
   { label: "School Sections", id: "school-sections" },
-  { label: "Infrastructure", id: "infrastructure" },
-  { label: "Enquiry", id: "enquiry" },
+  { label: "Cultural Fest", id: "image-gallery" },
 ];
 
 export const streams = [

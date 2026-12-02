@@ -98,11 +98,15 @@ export const leadershipApi = {
     );
   },
 
-  saveProfile(profile: LeadershipProfileInput): Promise<LeadershipProfile> {
+  saveProfile(
+    profile: LeadershipProfileInput,
+    idempotencyKey?: string,
+  ): Promise<LeadershipProfile> {
     return request<LeadershipProfile>(
       `/admin/leadership-profiles/${encodeURIComponent(profile.profile_key)}`,
       {
         method: "PUT",
+        headers: idempotencyKey ? { "X-Idempotency-Key": idempotencyKey } : undefined,
         body: JSON.stringify(profile),
       },
       true,
@@ -111,11 +115,13 @@ export const leadershipApi = {
 
   createProfile(
     data: LeadershipProfileCreateNew,
+    idempotencyKey?: string,
   ): Promise<LeadershipProfile> {
     return request<LeadershipProfile>(
       "/admin/leadership-profiles",
       {
         method: "POST",
+        headers: idempotencyKey ? { "X-Idempotency-Key": idempotencyKey } : undefined,
         body: JSON.stringify(data),
       },
       true,

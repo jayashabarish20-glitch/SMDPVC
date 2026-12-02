@@ -4,9 +4,9 @@ import { CALENDAR_KEYS } from '../../hooks/useKeyedGallery';
 export function NurseryAcademicCalendarManager() {
   return (
     <AcademicCalendarManager
-      badge="NURSERY PAGE"
-      title="Nursery – Academic Calendar"
-      description="Upload and manage the academic calendar PDF for the Nursery page."
+      badge="NURSERY AND PRIMARY PAGE"
+      title="Nursery and Primary – Academic Calendar"
+      description="Upload and manage the academic calendar PDF for the Nursery and Primary page."
       configKey={CALENDAR_KEYS.nursery}
     />
   );

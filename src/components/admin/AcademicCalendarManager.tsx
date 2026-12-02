@@ -2,6 +2,7 @@ import { useState, useRef } from 'react';
 import { Icon } from '../Icon';
 import { SectionHeader } from './SectionHeader';
 import { usePhotoKey } from '../../hooks/usePhotoKey';
+import { createIdempotencyKey, useSingleFlight } from '../../utils/submissionGuard';
 import {
   addKeyedPhoto,
   removeKeyedPhoto,
@@ -36,14 +37,16 @@ export function AcademicCalendarManager({
 
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
-  const [isBusy, setIsBusy] = useState(false);
+  const busyLock = useSingleFlight();
+  const isBusy = busyLock.isLocked;
+  const saveKeyRef = useRef<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (fileInputRef.current) fileInputRef.current.value = '';
-    if (!file) return;
+    if (!file || busyLock.inFlightRef.current) return;
 
     setUploadError(null);
     setSuccessMessage(null);
@@ -57,49 +60,52 @@ export function AcademicCalendarManager({
       return;
     }
 
+    saveKeyRef.current = null;
     setSelectedFile(file);
   };
 
   const handleSave = async () => {
-    if (!selectedFile || isBusy) return;
+    if (!selectedFile) return;
 
-    setUploadError(null);
-    setSuccessMessage(null);
-    setIsBusy(true);
-    const previous = [...photos];
-    try {
-      // Resolves only after the Cloudinary upload and SQLite link both succeed.
-      await addKeyedPhoto(selectedFile, configKey, nextOrder(previous), 'Academic Calendar');
-      for (const old of previous) {
-        await removeKeyedPhoto(old.configId, old.mediaId);
+    await busyLock.runExclusive(async () => {
+      setUploadError(null);
+      setSuccessMessage(null);
+      const previous = [...photos];
+      try {
+        if (!saveKeyRef.current) {
+          saveKeyRef.current = createIdempotencyKey();
+        }
+        // Resolves only after the Cloudinary upload and SQLite link both succeed.
+        await addKeyedPhoto(selectedFile, configKey, nextOrder(previous), 'Academic Calendar', saveKeyRef.current);
+        for (const old of previous) {
+          await removeKeyedPhoto(old.configId, old.mediaId);
+        }
+        saveKeyRef.current = null;
+        await reload();
+        setSuccessMessage('Academic Calendar saved successfully.');
+        setSelectedFile(null);
+      } catch (cause) {
+        setUploadError(errorMessage(cause, 'Failed to save the PDF. Please try again.'));
+        await reload();
       }
-      await reload();
-      setSuccessMessage('Academic Calendar saved successfully.');
-      setSelectedFile(null);
-    } catch (cause) {
-      setUploadError(errorMessage(cause, 'Failed to save the PDF. Please try again.'));
-      await reload();
-    } finally {
-      setIsBusy(false);
-    }
+    });
   };
 
   const handleDelete = async () => {
-    if (isBusy || photos.length === 0) return;
-    setUploadError(null);
-    setSuccessMessage(null);
-    setIsBusy(true);
-    try {
-      for (const old of photos) {
-        await removeKeyedPhoto(old.configId, old.mediaId);
+    if (photos.length === 0) return;
+    await busyLock.runExclusive(async () => {
+      setUploadError(null);
+      setSuccessMessage(null);
+      try {
+        for (const old of photos) {
+          await removeKeyedPhoto(old.configId, old.mediaId);
+        }
+        await reload();
+      } catch (cause) {
+        setUploadError(errorMessage(cause, 'Failed to delete the PDF. Please try again.'));
+        await reload();
       }
-      await reload();
-    } catch (cause) {
-      setUploadError(errorMessage(cause, 'Failed to delete the PDF. Please try again.'));
-      await reload();
-    } finally {
-      setIsBusy(false);
-    }
+    });
   };
 
   return (
@@ -115,7 +121,10 @@ export function AcademicCalendarManager({
           <h3 className="font-serif text-xl font-bold text-school-navy">Upload PDF</h3>
           <button
             type="button"
-            onClick={() => fileInputRef.current?.click()}
+            onClick={() => {
+              if (busyLock.inFlightRef.current) return;
+              fileInputRef.current?.click();
+            }}
             disabled={isBusy}
             className="inline-flex items-center gap-2 rounded-lg bg-school-gold px-4 py-2.5 text-sm font-semibold text-school-navy transition-colors hover:bg-school-gold-hover disabled:opacity-50"
           >

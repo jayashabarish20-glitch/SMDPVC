@@ -130,22 +130,31 @@ export async function getAdminToppers(gradeLevel?: string): Promise<TopperData[]
   return request<TopperData[]>(`/admin/toppers?${params.toString()}`, {}, true);
 }
 
-export async function createTopper(data: TopperCreate): Promise<TopperData> {
+export async function createTopper(
+  data: TopperCreate,
+  idempotencyKey?: string,
+): Promise<TopperData> {
   return request<TopperData>(
     "/admin/toppers",
     {
       method: "POST",
+      headers: idempotencyKey ? { "X-Idempotency-Key": idempotencyKey } : undefined,
       body: JSON.stringify(data),
     },
     true,
   );
 }
 
-export async function updateTopper(id: string, data: TopperUpdate): Promise<TopperData> {
+export async function updateTopper(
+  id: string,
+  data: TopperUpdate,
+  idempotencyKey?: string,
+): Promise<TopperData> {
   return request<TopperData>(
     `/admin/toppers/${id}`,
     {
       method: "PATCH",
+      headers: idempotencyKey ? { "X-Idempotency-Key": idempotencyKey } : undefined,
       body: JSON.stringify(data),
     },
     true,

@@ -15,13 +15,13 @@ export function SportsCarousel() {
   const { data: sports, loading } = usePublicApi<Sport[]>('/api/public/sports', []);
   const [currentIndex, setCurrentIndex] = useState(0);
 
-  if (loading) return <div className="text-center py-12 text-school-muted">Loading sports...</div>;
+  if (loading) return <div className="text-center py-8 sm:py-12 text-school-muted">Loading sports...</div>;
 
   if (sports.length === 0) {
     return (
-      <section className="py-24 bg-white">
+      <section className="py-8 sm:py-16 lg:py-24 bg-white">
         <div className="text-center text-school-muted">
-          <p className="text-lg">No sports information available yet.</p>
+          <p className="text-base sm:text-lg">No sports information available yet.</p>
         </div>
       </section>
     );
@@ -32,13 +32,13 @@ export function SportsCarousel() {
   const goPrev = () => setCurrentIndex((i) => (i - 1 + sports.length) % sports.length);
 
   return (
-    <section className="py-24 bg-school-cream">
-      <div className="mx-auto max-w-5xl px-6 lg:px-16">
-        <h2 className="font-serif text-3xl font-bold text-school-navy mb-12 text-center">Our Sports</h2>
+    <section className="py-6 sm:py-16 lg:py-24 bg-school-cream rounded-2xl">
+      <div className="mx-auto max-w-5xl px-3 sm:px-6 lg:px-16">
+        <h2 className="font-serif text-2xl sm:text-3xl font-bold text-school-navy mb-6 sm:mb-12 text-center">Our Sports</h2>
 
         <div className="grid gap-6 md:gap-8 lg:grid-cols-2 items-center">
           {/* Photo */}
-          <div className="relative aspect-[4/3] rounded-2xl overflow-hidden bg-gradient-to-br from-school-navy/10 to-school-navy/5">
+          <div className="relative aspect-[4/3] w-full min-w-0 rounded-2xl overflow-hidden bg-gradient-to-br from-school-navy/10 to-school-navy/5">
             <MediaImage
               src={mediaUrl(currentSport.media)}
               alt={currentSport.name}
@@ -52,10 +52,10 @@ export function SportsCarousel() {
           </div>
 
           {/* Content and Navigation */}
-          <div className="space-y-6">
+          <div className="min-w-0 space-y-6">
             <div className="min-w-0">
-              <h3 className="font-serif text-3xl font-bold text-school-navy break-words">{currentSport.name}</h3>
-              <p className="mt-4 text-base leading-relaxed text-school-muted break-words">{currentSport.description}</p>
+              <h3 className="font-serif text-2xl sm:text-3xl font-bold text-school-navy break-words [overflow-wrap:anywhere]">{currentSport.name}</h3>
+              <p className="mt-4 text-sm sm:text-base leading-relaxed text-school-muted break-words [overflow-wrap:anywhere]">{currentSport.description}</p>
             </div>
 
             {/* Navigation */}

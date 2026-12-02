@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import type { PhotoMetadata } from "../data/photoService";
 import {
   addKeyedPhoto,
@@ -30,9 +31,12 @@ function errorMessage(cause: unknown): string {
  */
 export function useSingleSlot(configKey: string) {
   const { photos, reload, setError } = usePhotoKey(configKey);
+  const inFlightRef = useRef(false);
   const current = photos[0];
 
   const update = async (photo: PhotoMetadata) => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     setError(null);
     try {
       const file = await dataUrlToFile(photo.dataUrl as string, photo.filename || "photo.jpg");
@@ -44,11 +48,14 @@ export function useSingleSlot(configKey: string) {
       await reload();
     } catch (cause) {
       setError(errorMessage(cause));
+    } finally {
+      inFlightRef.current = false;
     }
   };
 
   const remove = async () => {
-    if (!current) return;
+    if (!current || inFlightRef.current) return;
+    inFlightRef.current = true;
     setError(null);
     try {
       await removeKeyedPhoto(current.configId, current.mediaId);
@@ -56,6 +63,8 @@ export function useSingleSlot(configKey: string) {
     } catch (cause) {
       setError(errorMessage(cause));
       await reload();
+    } finally {
+      inFlightRef.current = false;
     }
   };
 

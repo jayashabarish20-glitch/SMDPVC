@@ -5,12 +5,12 @@ export function NurseryClassesGalleryManager() {
   return (
     <KeyedGalleryManager
       configKey={GALLERY_KEYS.nurseryClasses}
-      badge="NURSERY PAGE"
-      title="Nursery – Classes Gallery"
-      headerDescription="Upload and manage photographs for the Classes section of the Nursery page. Add a gallery description that appears below all photographs."
+      badge="NURSERY AND PRIMARY PAGE"
+      title="Nursery and Primary – Classes Gallery"
+      headerDescription="Upload and manage photographs for the Classes section of the Nursery and Primary page. Add a gallery description that appears below all photographs."
       galleryName="Classes"
-      pageName="Nursery"
-      altLabel="Nursery Classes"
+      pageName="Nursery and Primary"
+      altLabel="Nursery and Primary Classes"
     />
   );
 }

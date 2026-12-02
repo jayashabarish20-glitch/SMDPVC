@@ -7,9 +7,9 @@ export const schoolBrandingByRoute = {
     subtitle: "Group Of Schools",
   },
   "/nursery": {
-    fullName: "SMDPVC Nursery",
+    fullName: "SMDPVC Nursery and Primary",
     wordmark: "SMDPVC",
-    subtitle: "Nursery",
+    subtitle: "Nursery and Primary",
   },
   "/primary": {
     fullName: "SMDPVC Primary",
@@ -88,10 +88,10 @@ export const leadershipProfiles: LeadershipProfile[] = [
 
 export const schoolSectionCards = [
   {
-    title: "Nursery",
-    description: "Discover the Nursery section and its learning environment.",
+    title: "Nursery and Primary",
+    description: "Discover the Nursery and Primary section and its learning environment.",
     image: campusImages.hero[0],
-    imageAlt: "Illustrative image for the Nursery section",
+    imageAlt: "Illustrative image for the Nursery and Primary section",
     href: "/nursery",
     category: "Early learning",
     displayOrder: 1,

@@ -11,6 +11,8 @@
 
 import { getToken } from "../utils/storage";
 
+import { createIdempotencyKey } from "../utils/submissionGuard";
+
 const API_BASE = "/api";
 export const INFRASTRUCTURE_CONFIG_KEY = "infrastructure.gallery";
 
@@ -151,16 +153,22 @@ export function nextDisplayOrder(photos: InfrastructurePhoto[]): number {
 export async function addInfrastructurePhoto(
   file: File,
   displayOrder: number,
+  idempotencyKey: string = createIdempotencyKey(),
 ): Promise<void> {
   const media = await request<MediaBody>(
     "/media/upload",
-    { method: "POST", body: fileForm(file) },
+    {
+      method: "POST",
+      headers: { "X-Idempotency-Key": `${idempotencyKey}:upload` },
+      body: fileForm(file),
+    },
     true,
   );
   await request(
     "/admin/photos/assign",
     {
       method: "POST",
+      headers: { "X-Idempotency-Key": `${idempotencyKey}:assign` },
       body: JSON.stringify({
         media_id: media.id,
         config_key: INFRASTRUCTURE_CONFIG_KEY,
@@ -175,8 +183,13 @@ export async function addInfrastructurePhoto(
 export async function replaceInfrastructurePhoto(
   mediaId: string,
   file: File,
+  idempotencyKey: string = createIdempotencyKey(),
 ): Promise<void> {
-  await request(`/media/${mediaId}`, { method: "PUT", body: fileForm(file) }, true);
+  await request(
+    `/media/${mediaId}`,
+    { method: "PUT", headers: { "X-Idempotency-Key": idempotencyKey }, body: fileForm(file) },
+    true,
+  );
 }
 
 /**

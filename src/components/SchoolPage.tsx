@@ -76,7 +76,7 @@ export function SchoolPage({ page }: SchoolPageProps) {
   const shouldReduceMotion = useReducedMotion();
 
   // School-page galleries are served from SQLite via the public API (not browser storage).
-  const isNursery = page.title === "Nursery";
+  const isNursery = page.title === "Nursery" || page.title === "Nursery and Primary";
   const isPrimary = page.title === "Primary";
   const isHigher = page.title === "Higher Secondary";
   const nurseryClasses = useSchoolGallery(GALLERY_KEYS.nurseryClasses, isNursery);
@@ -86,7 +86,6 @@ export function SchoolPage({ page }: SchoolPageProps) {
   const primaryLearning = useSchoolGallery(GALLERY_KEYS.primaryLearning, isPrimary);
   const primaryExtracurricular = useSchoolGallery(GALLERY_KEYS.primaryExtracurricular, isPrimary);
   const higherClasses = useSchoolGallery(GALLERY_KEYS.higherSecondaryClasses, isHigher);
-  const higherLearning = useSchoolGallery(GALLERY_KEYS.higherSecondaryLearning, isHigher);
   const higherExtracurricular = useSchoolGallery(GALLERY_KEYS.higherSecondaryExtracurricular, isHigher);
 
   // Gallery data by section (keyed by section.id)
@@ -98,12 +97,11 @@ export function SchoolPage({ page }: SchoolPageProps) {
     "primary-learning": primaryLearning,
     "primary-extracurricular": primaryExtracurricular,
     "higher-classes": higherClasses,
-    "higher-learning": higherLearning,
     "higher-extracurricular": higherExtracurricular,
   };
 
   const isPrimaryPage = page.title === "Primary";
-  const isNurseryPage = page.title === "Nursery";
+  const isNurseryPage = page.title === "Nursery" || page.title === "Nursery and Primary";
   const isHigherSecondaryPage = page.title === "Higher Secondary";
 
   // About sections from SQLite & Cloudinary
@@ -137,7 +135,7 @@ export function SchoolPage({ page }: SchoolPageProps) {
               : "schoolPageHeroes.higherSecondary"
         }
       />
-      <div className="mx-auto max-w-7xl space-y-8 px-6 py-12 lg:px-16 lg:py-16">
+      <div className="mx-auto max-w-7xl space-y-6 px-3 py-8 sm:space-y-8 sm:px-6 sm:py-12 lg:px-16 lg:py-16">
         {page.sections.map((section, index) => {
           const contentItemMapping = getContentItemMapping(section.id);
           const galleryData = galleryDataMap[section.id] ?? null;
@@ -227,29 +225,29 @@ function SectionWithContentItems({
     <motion.section
       key={section.id}
       id={section.id}
-      initial={shouldReduceMotion || false ? false : { opacity: 0, x: -20 }}
-      whileInView={{ opacity: 1, x: 0 }}
-      viewport={{ once: true, amount: 0.15 }}
+      initial={shouldReduceMotion || false ? false : { opacity: 0, y: 12 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: "some" }}
       transition={{
-        duration: 0.6,
-        delay: shouldReduceMotion || false ? 0 : 0.45,
+        duration: 0.5,
+        delay: shouldReduceMotion || false ? 0 : 0.1,
         ease: [0.16, 1, 0.3, 1],
       }}
-      className={`scroll-mt-24 rounded-3xl border border-school-navy/8 p-7 shadow-[0_10px_35px_rgba(11,23,54,0.04)] sm:p-10 ${
+      className={`!scroll-mt-24 sm:!scroll-mt-28 lg:!scroll-mt-44 min-w-0 max-w-full rounded-2xl border border-school-navy/8 p-4 shadow-[0_10px_35px_rgba(11,23,54,0.04)] sm:rounded-3xl sm:p-10 ${
         index % 2 === 0 ? "bg-white" : "bg-school-cream-alt"
       }`}
     >
       <p className="text-xs font-bold uppercase tracking-[0.2em] text-school-gold">
         {page.title}
       </p>
-      <h2 className="mt-2 font-serif text-2xl font-bold text-school-navy sm:text-3xl">
+      <h2 className="mt-2 font-serif text-2xl font-bold text-school-navy break-words sm:text-3xl">
         {section.title}
       </h2>
 
       {section.id === "primary-about" && primaryAboutData ? (
         <div className="mt-6 grid items-center gap-6 lg:grid-cols-2">
           {((primaryAboutData as any).media?.imageUrl || (primaryAboutData as any).media?.image_url || (primaryAboutData as any).photo?.dataUrl) && (
-            <div className="flex max-h-[28rem] min-h-48 items-center justify-center overflow-hidden rounded-2xl border border-school-navy/8 bg-school-cream-alt">
+            <div className="flex max-h-[28rem] min-h-48 w-full min-w-0 items-center justify-center overflow-hidden rounded-2xl border border-school-navy/8 bg-school-cream-alt">
               <img
                 src={(primaryAboutData as any).media?.imageUrl || (primaryAboutData as any).media?.image_url || (primaryAboutData as any).photo?.dataUrl}
                 alt={(primaryAboutData as any).media?.alt_text || (primaryAboutData as any).media?.altText || "Primary About"}
@@ -258,7 +256,7 @@ function SectionWithContentItems({
             </div>
           )}
           {(primaryAboutData as any).description && (
-            <p className="whitespace-pre-line text-sm font-bold leading-relaxed text-school-muted sm:text-base">
+            <p className="min-w-0 whitespace-pre-line text-sm font-bold leading-relaxed text-school-muted [overflow-wrap:anywhere] sm:text-base">
               {(primaryAboutData as any).description}
             </p>
           )}
@@ -266,16 +264,16 @@ function SectionWithContentItems({
       ) : section.id === "nursery-about" && nurseryAboutData ? (
         <div className="mt-6 grid items-center gap-6 lg:grid-cols-2">
           {((nurseryAboutData as any).media?.imageUrl || (nurseryAboutData as any).media?.image_url || (nurseryAboutData as any).photo?.dataUrl) && (
-            <div className="flex max-h-[28rem] min-h-48 items-center justify-center overflow-hidden rounded-2xl border border-school-navy/8 bg-school-cream-alt">
+            <div className="flex max-h-[28rem] min-h-48 w-full min-w-0 items-center justify-center overflow-hidden rounded-2xl border border-school-navy/8 bg-school-cream-alt">
               <img
                 src={(nurseryAboutData as any).media?.imageUrl || (nurseryAboutData as any).media?.image_url || (nurseryAboutData as any).photo?.dataUrl}
-                alt={(nurseryAboutData as any).media?.alt_text || (nurseryAboutData as any).media?.altText || "Nursery About"}
+                alt={(nurseryAboutData as any).media?.alt_text || (nurseryAboutData as any).media?.altText || "About"}
                 className="max-h-[28rem] w-full object-contain"
               />
             </div>
           )}
           {(nurseryAboutData as any).description && (
-            <p className="whitespace-pre-line text-sm font-bold leading-relaxed text-school-muted sm:text-base">
+            <p className="min-w-0 whitespace-pre-line text-sm font-bold leading-relaxed text-school-muted [overflow-wrap:anywhere] sm:text-base">
               {(nurseryAboutData as any).description}
             </p>
           )}
@@ -283,7 +281,7 @@ function SectionWithContentItems({
       ) : section.id === "primary-principal" && primaryPrincipalData ? (
         <div className="mt-6 grid items-center gap-6 lg:grid-cols-2">
           {((primaryPrincipalData as any).imageUrl || (primaryPrincipalData as any).photo?.dataUrl) && (
-            <div className="flex max-h-[28rem] min-h-48 items-center justify-center overflow-hidden rounded-2xl border border-school-navy/8 bg-school-cream-alt">
+            <div className="flex max-h-[28rem] min-h-48 w-full min-w-0 items-center justify-center overflow-hidden rounded-2xl border border-school-navy/8 bg-school-cream-alt">
               <img
                 src={(primaryPrincipalData as any).imageUrl || (primaryPrincipalData as any).photo?.dataUrl}
                 alt={(primaryPrincipalData as any).name || "Primary Principal"}
@@ -291,14 +289,14 @@ function SectionWithContentItems({
               />
             </div>
           )}
-          <div>
+          <div className="min-w-0">
             {(primaryPrincipalData as any).name && (
-              <h3 className="font-serif text-xl font-bold text-school-navy sm:text-2xl">
+              <h3 className="font-serif text-xl font-bold text-school-navy break-words sm:text-2xl">
                 {(primaryPrincipalData as any).name}
               </h3>
             )}
             {(primaryPrincipalData as any).message && (
-              <p className="mt-3 whitespace-pre-line text-sm font-bold leading-relaxed text-school-muted sm:text-base">
+              <p className="mt-3 whitespace-pre-line text-sm font-bold leading-relaxed text-school-muted [overflow-wrap:anywhere] sm:text-base">
                 {(primaryPrincipalData as any).message}
               </p>
             )}
@@ -307,22 +305,22 @@ function SectionWithContentItems({
       ) : section.id === "nursery-principal" && nurseryPrincipalData ? (
         <div className="mt-6 grid items-center gap-6 lg:grid-cols-2">
           {((nurseryPrincipalData as any).imageUrl || (nurseryPrincipalData as any).photo?.dataUrl) && (
-            <div className="flex max-h-[28rem] min-h-48 items-center justify-center overflow-hidden rounded-2xl border border-school-navy/8 bg-school-cream-alt">
+            <div className="flex max-h-[28rem] min-h-48 w-full min-w-0 items-center justify-center overflow-hidden rounded-2xl border border-school-navy/8 bg-school-cream-alt">
               <img
                 src={(nurseryPrincipalData as any).imageUrl || (nurseryPrincipalData as any).photo?.dataUrl}
-                alt={(nurseryPrincipalData as any).name || "Nursery Principal"}
+                alt={(nurseryPrincipalData as any).name || "Principal"}
                 className="max-h-[28rem] w-full object-contain"
               />
             </div>
           )}
-          <div>
+          <div className="min-w-0">
             {(nurseryPrincipalData as any).name && (
-              <h3 className="font-serif text-xl font-bold text-school-navy sm:text-2xl">
+              <h3 className="font-serif text-xl font-bold text-school-navy break-words sm:text-2xl">
                 {(nurseryPrincipalData as any).name}
               </h3>
             )}
             {(nurseryPrincipalData as any).message && (
-              <p className="mt-3 whitespace-pre-line text-sm font-bold leading-relaxed text-school-muted sm:text-base">
+              <p className="mt-3 whitespace-pre-line text-sm font-bold leading-relaxed text-school-muted [overflow-wrap:anywhere] sm:text-base">
                 {(nurseryPrincipalData as any).message}
               </p>
             )}
@@ -331,7 +329,7 @@ function SectionWithContentItems({
       ) : section.id === "higher-principal" && higherSecondaryPrincipalData ? (
         <div className="mt-6 grid items-center gap-6 lg:grid-cols-2">
           {((higherSecondaryPrincipalData as any).imageUrl || (higherSecondaryPrincipalData as any).photo?.dataUrl) && (
-            <div className="flex max-h-[28rem] min-h-48 items-center justify-center overflow-hidden rounded-2xl border border-school-navy/8 bg-school-cream-alt">
+            <div className="flex max-h-[28rem] min-h-48 w-full min-w-0 items-center justify-center overflow-hidden rounded-2xl border border-school-navy/8 bg-school-cream-alt">
               <img
                 src={(higherSecondaryPrincipalData as any).imageUrl || (higherSecondaryPrincipalData as any).photo?.dataUrl}
                 alt={(higherSecondaryPrincipalData as any).name || "Higher Secondary Principal"}
@@ -339,14 +337,14 @@ function SectionWithContentItems({
               />
             </div>
           )}
-          <div>
+          <div className="min-w-0">
             {(higherSecondaryPrincipalData as any).name && (
-              <h3 className="font-serif text-xl font-bold text-school-navy sm:text-2xl">
+              <h3 className="font-serif text-xl font-bold text-school-navy break-words sm:text-2xl">
                 {(higherSecondaryPrincipalData as any).name}
               </h3>
             )}
             {(higherSecondaryPrincipalData as any).message && (
-              <p className="mt-3 whitespace-pre-line text-sm font-bold leading-relaxed text-school-muted sm:text-base">
+              <p className="mt-3 whitespace-pre-line text-sm font-bold leading-relaxed text-school-muted [overflow-wrap:anywhere] sm:text-base">
                 {(higherSecondaryPrincipalData as any).message}
               </p>
             )}
@@ -355,7 +353,7 @@ function SectionWithContentItems({
       ) : section.id === "higher-about" && higherSecondaryAboutData ? (
         <div className="mt-6 grid items-center gap-6 lg:grid-cols-2">
           {((higherSecondaryAboutData as any).media?.imageUrl || (higherSecondaryAboutData as any).media?.image_url || (higherSecondaryAboutData as any).photo?.dataUrl) && (
-            <div className="flex max-h-[28rem] min-h-48 items-center justify-center overflow-hidden rounded-2xl border border-school-navy/8 bg-school-cream-alt">
+            <div className="flex max-h-[28rem] min-h-48 w-full min-w-0 items-center justify-center overflow-hidden rounded-2xl border border-school-navy/8 bg-school-cream-alt">
               <img
                 src={(higherSecondaryAboutData as any).media?.imageUrl || (higherSecondaryAboutData as any).media?.image_url || (higherSecondaryAboutData as any).photo?.dataUrl}
                 alt={(higherSecondaryAboutData as any).media?.alt_text || (higherSecondaryAboutData as any).media?.altText || "Higher Secondary About"}
@@ -364,7 +362,7 @@ function SectionWithContentItems({
             </div>
           )}
           {(higherSecondaryAboutData as any).description && (
-            <p className="whitespace-pre-line text-sm font-bold leading-relaxed text-school-muted sm:text-base">
+            <p className="min-w-0 whitespace-pre-line text-sm font-bold leading-relaxed text-school-muted [overflow-wrap:anywhere] sm:text-base">
               {(higherSecondaryAboutData as any).description}
             </p>
           )}
@@ -376,9 +374,9 @@ function SectionWithContentItems({
               href={(primaryAcademicCalendar as any).dataUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-lg bg-school-gold px-6 py-3 text-sm font-semibold text-school-navy transition-colors hover:bg-school-gold-hover"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-school-gold px-5 py-3 text-sm font-semibold text-school-navy transition-colors hover:bg-school-gold-hover sm:w-auto sm:px-6"
             >
-              <Icon name="arrow" className="h-4 w-4" />
+              <Icon name="arrow" className="h-4 w-4 shrink-0" />
               Download Academic Calendar
             </a>
           </div>
@@ -398,9 +396,9 @@ function SectionWithContentItems({
               href={(higherSecondaryAcademicCalendar as any).dataUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-lg bg-school-gold px-6 py-3 text-sm font-semibold text-school-navy transition-colors hover:bg-school-gold-hover"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-school-gold px-5 py-3 text-sm font-semibold text-school-navy transition-colors hover:bg-school-gold-hover sm:w-auto sm:px-6"
             >
-              <Icon name="arrow" className="h-4 w-4" />
+              <Icon name="arrow" className="h-4 w-4 shrink-0" />
               Download Academic Calendar
             </a>
           </div>
@@ -420,13 +418,13 @@ function SectionWithContentItems({
       ) : section.id === "higher-clubs" ? (
         <ClubsCarousel />
       ) : section.id === "higher-achievers" ? (
-        <div className="space-y-16">
+        <div className="mt-6 space-y-10 sm:space-y-16">
           <div>
-            <h3 className="font-serif text-2xl font-bold text-school-navy mb-8 text-center">SSLC / Class 10 Achievers</h3>
+            <h3 className="font-serif text-xl sm:text-2xl font-bold text-school-navy mb-6 sm:mb-8 text-center">SSLC / Class 10 Achievers</h3>
             <AchieversSection gradeLevel="10" />
           </div>
-          <div className="border-t border-school-navy/10 pt-16">
-            <h3 className="font-serif text-2xl font-bold text-school-navy mb-8 text-center">Higher Secondary / Class 12 Achievers</h3>
+          <div className="border-t border-school-navy/10 pt-10 sm:pt-16">
+            <h3 className="font-serif text-xl sm:text-2xl font-bold text-school-navy mb-6 sm:mb-8 text-center">Higher Secondary / Class 12 Achievers</h3>
             <AchieversSection gradeLevel="12" />
           </div>
         </div>
@@ -477,7 +475,6 @@ function SectionWithContentItems({
         section.id === "primary-learning" ||
         section.id === "primary-extracurricular" ||
         section.id === "higher-classes" ||
-        section.id === "higher-learning" ||
         section.id === "higher-extracurricular") &&
         galleryData != null &&
         (galleryData as any).photos.length > 0 && (
@@ -626,7 +623,7 @@ function GalleryDisplay({
 
           {/* Pagination dots */}
           {total > 1 ? (
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               {photos.map((_, i) => (
                 <button
                   key={i}

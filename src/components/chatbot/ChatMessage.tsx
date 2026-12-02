@@ -119,7 +119,7 @@ export const ChatMessage = memo(function ChatMessage({
   return (
     <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
       <div
-        className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed break-words ${
+        className={`max-w-[85%] min-w-0 rounded-2xl px-3.5 py-2.5 sm:px-4 text-sm leading-relaxed break-words [overflow-wrap:anywhere] ${
           isUser
             ? 'rounded-br-md bg-school-navy text-white'
             : message.isError
@@ -127,20 +127,20 @@ export const ChatMessage = memo(function ChatMessage({
               : 'rounded-bl-md border border-school-navy/10 bg-white text-school-navy'
         }`}
       >
-        <div className="space-y-1.5">{isUser ? <p className="whitespace-pre-wrap">{message.text}</p> : renderBody(message.text)}</div>
+        <div className="min-w-0 space-y-1.5">{isUser ? <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{message.text}</p> : renderBody(message.text)}</div>
         {!isUser && message.sources && message.sources.length > 0 && (
           <div className="mt-2.5 border-t border-school-navy/10 pt-2">
             <p className="text-[11px] font-bold uppercase tracking-[0.15em] text-school-muted">{sourcesLabel}</p>
             <ul className="mt-1 flex flex-wrap gap-1.5">
               {message.sources.map((source) => (
-                <li key={`${source.url}-${source.title}`}>
+                <li key={`${source.url}-${source.title}`} className="max-w-full">
                   <a
                     href={source.url}
                     onClick={() => {
                       scrollToSectionSoon(source.url);
                       onSourceClick?.();
                     }}
-                    className="inline-block rounded-full border border-school-gold/40 bg-school-cream px-2.5 py-1 text-xs font-semibold text-school-navy transition-colors hover:bg-school-gold/20"
+                    className="inline-block max-w-full rounded-full border border-school-gold/40 bg-school-cream px-2.5 py-1 text-xs font-semibold text-school-navy break-words transition-colors hover:bg-school-gold/20"
                   >
                     {source.title}
                   </a>

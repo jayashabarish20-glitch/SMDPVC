@@ -393,7 +393,7 @@ class GeminiTextGenerator:
                     raise last_error
                 elapsed = time.monotonic() - started
                 if elapsed >= self._timeout:
-                    raise GeminiTimeoutError(f"no first token within {self._timeout:.0f}s", model=",".join(tasks))
+                    raise GeminiTimeoutError(f"no first token within {self._timeout:g}s", model=",".join(tasks))
                 wait = self._timeout - elapsed
                 if pending:
                     wait = min(wait, max(0.0, self._hedge_after - elapsed))
@@ -426,10 +426,7 @@ class GeminiTextGenerator:
                 delay = self._backoff(error, retries[model])
                 if delay is not None and remaining > delay + 1.0:
                     retries[model] += 1
-                    if live():
-                        pending.append((model, delay))   # another model is running: retry later
-                    else:
-                        pending.insert(0, (model, delay))
+                    pending.append((model, delay))  # untried fallback models go first, retries after
                     self._log_failure(error, model, "before_first_token", f"retry_in_{delay:.1f}s")
                 else:
                     self._log_failure(error, model, "before_first_token", "next_model" if pending else "give_up")
@@ -442,7 +439,7 @@ class GeminiTextGenerator:
                     model, kind, payload = await asyncio.wait_for(queue.get(), timeout=self._timeout)
                 except asyncio.TimeoutError as exc:
                     raise _MidStreamFailure(winner, GeminiTimeoutError(
-                        f"no chunk for {self._timeout:.0f}s", model=winner)) from exc
+                        f"no chunk for {self._timeout:g}s", model=winner)) from exc
                 if model != winner:
                     continue
                 if kind == "chunk":
