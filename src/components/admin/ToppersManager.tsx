@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Topper } from '../../hooks/useToppers';
 import { useAdminToppers } from '../../hooks/useToppers';
-import { uploadImage } from '../../services/mediaUploadApi';
+import { useSingleFlight, useUploadOnceCache } from '../../utils/submissionGuard';
 import { SectionHeader } from './SectionHeader';
 import { Icon } from '../Icon';
 
@@ -72,6 +72,14 @@ export function ToppersManager({ gradeLevel }: ToppersManagerProps = {}) {
   const { toppers, loading, addTopper, updateTopper, deleteTopper } =
     useAdminToppers(activeGrade === '12' ? '12' : '10');
 
+  const overallLock = useSingleFlight();
+  const subjectLock = useSingleFlight();
+  const deleteLock = useSingleFlight();
+  const overallMediaCache = useUploadOnceCache();
+  const subjectMediaCache = useUploadOnceCache();
+  const isSubmittingOverall = overallLock.isLocked || overallMediaCache.isUploadingMedia;
+  const isSubmittingSubject = subjectLock.isLocked || subjectMediaCache.isUploadingMedia;
+
   const gradeValue = activeGrade === '12' ? '12' : '10';
   const overallToppers = toppers.filter(
     (t) => t.grade_level === gradeValue && t.rank !== null && t.rank !== undefined
@@ -82,6 +90,7 @@ export function ToppersManager({ gradeLevel }: ToppersManagerProps = {}) {
 
   // Handle Overall Topper Form
   const handleAddOverallClick = () => {
+    overallMediaCache.resetAll();
     setOverallFormData({
       student_name: '',
       rank: '',
@@ -99,6 +108,7 @@ export function ToppersManager({ gradeLevel }: ToppersManagerProps = {}) {
   };
 
   const handleEditOverallClick = (topper: Topper) => {
+    overallMediaCache.resetAll();
     const rankValue = topper.rank ? String(topper.rank) as '1' | '2' | '3' : '';
     setOverallFormData({
       student_name: topper.student_name,
@@ -119,87 +129,95 @@ export function ToppersManager({ gradeLevel }: ToppersManagerProps = {}) {
   const handleSubmitOverall = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
-    if (!overallFormData.student_name || !overallFormData.rank || !overallFormData.score) {
-      alert('Please fill in all required fields (Student Name, Rank, Score)');
-      return;
-    }
-
-    const centumScore = parseInt(overallFormData.centums_scored || '0', 10);
-    if (overallFormData.centum_subjects.length !== centumScore) {
-      alert(
-        `Number of centum subjects (${overallFormData.centum_subjects.length}) must match Centums Scored (${centumScore})`
-      );
-      return;
-    }
-
-    // Check for duplicate rank in same grade and academic year
-    const academicYear = overallFormData.academic_year;
-    const selectedRank = parseInt(overallFormData.rank, 10);
-    const duplicateRank = overallToppers.some(
-      (t) =>
-        t.rank === selectedRank &&
-        t.academic_year === academicYear &&
-        t.id !== editingTopperId
-    );
-
-    if (duplicateRank) {
-      alert(
-        `A topper with Rank ${selectedRank} already exists for academic year ${academicYear}`
-      );
-      return;
-    }
-
-    try {
-      let mediaId = overallFormData.media_id;
-
-      if (overallFormData.imageFile) {
-        const uploadedMedia = await uploadImage(overallFormData.imageFile, overallFormData.student_name);
-        mediaId = uploadedMedia.id;
+    await overallLock.runExclusive(async () => {
+      if (!overallFormData.student_name || !overallFormData.rank || !overallFormData.score) {
+        alert('Please fill in all required fields (Student Name, Rank, Score)');
+        return;
       }
 
-      const topperData = {
-        student_name: overallFormData.student_name,
-        grade_level: gradeValue,
-        academic_year: overallFormData.academic_year,
-        score: overallFormData.score,
-        stream: overallFormData.stream,
-        rank: parseInt(overallFormData.rank, 10),
-        subject: null,
-        achievement: null,
-        centums_scored: centumScore,
-        centum_subjects: overallFormData.centum_subjects,
-        media_id: mediaId,
-        is_published: true,
-      };
-
-      if (editingTopperId) {
-        await updateTopper(editingTopperId, topperData);
-        alert('Topper updated successfully');
-      } else {
-        await addTopper(topperData);
-        alert('Topper added successfully');
+      const centumScore = parseInt(overallFormData.centums_scored || '0', 10);
+      if (overallFormData.centum_subjects.length !== centumScore) {
+        alert(
+          `Number of centum subjects (${overallFormData.centum_subjects.length}) must match Centums Scored (${centumScore})`
+        );
+        return;
       }
 
-      setShowAddOverallForm(false);
-      setOverallFormData({
-        student_name: '',
-        rank: '',
-        score: '',
-        stream: '',
-        centums_scored: '',
-        centum_subjects: [],
-        academic_year: new Date().getFullYear().toString(),
-        media_id: null,
-        imageFile: null,
-        imagePreviewUrl: null,
-      });
-    } catch (error) {
-      alert(`Failed to save topper: ${error instanceof Error ? error.message : 'Unknown error'}`);
-    }
+      // Check for duplicate rank in same grade and academic year
+      const academicYear = overallFormData.academic_year;
+      const selectedRank = parseInt(overallFormData.rank, 10);
+      const duplicateRank = overallToppers.some(
+        (t) =>
+          t.rank === selectedRank &&
+          t.academic_year === academicYear &&
+          t.id !== editingTopperId
+      );
+
+      if (duplicateRank) {
+        alert(
+          `A topper with Rank ${selectedRank} already exists for academic year ${academicYear}`
+        );
+        return;
+      }
+
+      try {
+        let mediaId = overallFormData.media_id;
+
+        if (overallFormData.imageFile) {
+          mediaId = await overallMediaCache.uploadOnce(
+            overallFormData.imageFile,
+            overallFormData.student_name,
+          );
+        }
+
+        const topperData = {
+          student_name: overallFormData.student_name,
+          grade_level: gradeValue,
+          academic_year: overallFormData.academic_year,
+          score: overallFormData.score,
+          stream: overallFormData.stream,
+          rank: parseInt(overallFormData.rank, 10),
+          subject: null,
+          achievement: null,
+          centums_scored: centumScore,
+          centum_subjects: overallFormData.centum_subjects,
+          media_id: mediaId,
+          is_published: true,
+        };
+
+        const saveKey = overallMediaCache.getSaveKey();
+        if (editingTopperId) {
+          await updateTopper(editingTopperId, topperData, saveKey);
+          alert('Topper updated successfully');
+        } else {
+          await addTopper(topperData, saveKey);
+          alert('Topper added successfully');
+        }
+
+        overallMediaCache.resetAll();
+        setShowAddOverallForm(false);
+        setEditingTopperId(null);
+        setOverallFormData({
+          student_name: '',
+          rank: '',
+          score: '',
+          stream: '',
+          centums_scored: '',
+          centum_subjects: [],
+          academic_year: new Date().getFullYear().toString(),
+          media_id: null,
+          imageFile: null,
+          imagePreviewUrl: null,
+        });
+      } catch (error) {
+        alert(`Failed to save topper: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      }
+    });
   };
 
   // Handle Subject-wise Topper Form
   const handleAddSubjectClick = () => {
+    subjectMediaCache.resetAll();
     setSubjectFormData({
       subject: '',
       student_name: '',
@@ -217,6 +235,7 @@ export function ToppersManager({ gradeLevel }: ToppersManagerProps = {}) {
   };
 
   const handleEditSubjectClick = (topper: Topper) => {
+    subjectMediaCache.resetAll();
     setSubjectFormData({
       subject: topper.subject || '',
       student_name: topper.student_name,
@@ -236,73 +255,82 @@ export function ToppersManager({ gradeLevel }: ToppersManagerProps = {}) {
   const handleSubmitSubject = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
-    if (!subjectFormData.subject || !subjectFormData.student_name || !subjectFormData.score) {
-      alert('Please fill in all required fields');
-      return;
-    }
-
-    try {
-      let mediaId = subjectFormData.media_id;
-
-      if (subjectFormData.imageFile) {
-        const uploadedMedia = await uploadImage(subjectFormData.imageFile, subjectFormData.student_name);
-        mediaId = uploadedMedia.id;
+    await subjectLock.runExclusive(async () => {
+      if (!subjectFormData.subject || !subjectFormData.student_name || !subjectFormData.score) {
+        alert('Please fill in all required fields');
+        return;
       }
 
-      const topperData = {
-        student_name: subjectFormData.student_name,
-        grade_level: gradeValue,
-        academic_year: subjectFormData.academic_year,
-        score: subjectFormData.score,
-        stream: activeGrade === '12' ? subjectFormData.stream : '',
-        rank: null,
-        subject: subjectFormData.subject,
-        class_name: subjectFormData.class_name,
-        section: subjectFormData.section,
-        achievement: null,
-        centums_scored: 0,
-        centum_subjects: [],
-        media_id: mediaId,
-        is_published: true,
-      };
+      try {
+        let mediaId = subjectFormData.media_id;
 
-      if (editingSubjectTopperId) {
-        await updateTopper(editingSubjectTopperId, topperData);
-        alert('Subject-wise topper updated successfully');
-      } else {
-        await addTopper(topperData);
-        alert('Subject-wise topper added successfully');
+        if (subjectFormData.imageFile) {
+          mediaId = await subjectMediaCache.uploadOnce(
+            subjectFormData.imageFile,
+            subjectFormData.student_name,
+          );
+        }
+
+        const topperData = {
+          student_name: subjectFormData.student_name,
+          grade_level: gradeValue,
+          academic_year: subjectFormData.academic_year,
+          score: subjectFormData.score,
+          stream: activeGrade === '12' ? subjectFormData.stream : '',
+          rank: null,
+          subject: subjectFormData.subject,
+          class_name: subjectFormData.class_name,
+          section: subjectFormData.section,
+          achievement: null,
+          centums_scored: 0,
+          centum_subjects: [],
+          media_id: mediaId,
+          is_published: true,
+        };
+
+        const saveKey = subjectMediaCache.getSaveKey();
+        if (editingSubjectTopperId) {
+          await updateTopper(editingSubjectTopperId, topperData, saveKey);
+          alert('Subject-wise topper updated successfully');
+        } else {
+          await addTopper(topperData, saveKey);
+          alert('Subject-wise topper added successfully');
+        }
+
+        subjectMediaCache.resetAll();
+        setShowAddSubjectForm(false);
+        setEditingSubjectTopperId(null);
+        setSubjectFormData({
+          subject: '',
+          student_name: '',
+          score: '',
+          academic_year: new Date().getFullYear().toString(),
+          class_name: '',
+          section: '',
+          stream: '',
+          media_id: null,
+          imageFile: null,
+          imagePreviewUrl: null,
+        });
+      } catch (error) {
+        alert(`Failed to save topper: ${error instanceof Error ? error.message : 'Unknown error'}`);
       }
-
-      setShowAddSubjectForm(false);
-      setSubjectFormData({
-        subject: '',
-        student_name: '',
-        score: '',
-        academic_year: new Date().getFullYear().toString(),
-        class_name: '',
-        section: '',
-        stream: '',
-        media_id: null,
-        imageFile: null,
-        imagePreviewUrl: null,
-      });
-    } catch (error) {
-      alert(`Failed to save topper: ${error instanceof Error ? error.message : 'Unknown error'}`);
-    }
+    });
   };
 
   const handleDelete = async (topperId: string) => {
-    if (!window.confirm('Are you sure you want to delete this topper?')) {
-      return;
-    }
+    await deleteLock.runExclusive(async () => {
+      if (!window.confirm('Are you sure you want to delete this topper?')) {
+        return;
+      }
 
-    try {
-      await deleteTopper(topperId);
-      alert('Topper deleted successfully');
-    } catch (error) {
-      alert(`Failed to delete topper: ${error instanceof Error ? error.message : 'Unknown error'}`);
-    }
+      try {
+        await deleteTopper(topperId);
+        alert('Topper deleted successfully');
+      } catch (error) {
+        alert(`Failed to delete topper: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      }
+    });
   };
 
   return (
@@ -568,7 +596,10 @@ export function ToppersManager({ gradeLevel }: ToppersManagerProps = {}) {
                         />
                         <button
                           type="button"
+                          disabled={isSubmittingOverall}
                           onClick={() => {
+                            overallMediaCache.invalidateFile();
+                            overallMediaCache.resetSaveKey();
                             setOverallFormData({
                               ...overallFormData,
                               imageFile: null,
@@ -576,7 +607,7 @@ export function ToppersManager({ gradeLevel }: ToppersManagerProps = {}) {
                               media_id: null,
                             });
                           }}
-                          className="absolute top-1 right-1 rounded-full bg-red-600 p-1 text-white hover:bg-red-700"
+                          className="absolute top-1 right-1 rounded-full bg-red-600 p-1 text-white hover:bg-red-700 disabled:opacity-50"
                           title="Remove image"
                         >
                           <Icon name="trash" className="h-4 w-4" />
@@ -586,23 +617,26 @@ export function ToppersManager({ gradeLevel }: ToppersManagerProps = {}) {
                     <input
                       type="file"
                       accept="image/jpeg,image/jpg,image/png,image/webp"
+                      disabled={isSubmittingOverall}
                       onChange={(e) => {
                         const file = e.target.files?.[0];
-                        if (file) {
+                        if (file && !overallLock.inFlightRef.current) {
+                          overallMediaCache.invalidateFile();
+                          overallMediaCache.resetSaveKey();
                           const reader = new FileReader();
                           reader.onload = (event) => {
-                            setOverallFormData({
-                              ...overallFormData,
+                            setOverallFormData((prev) => ({
+                              ...prev,
                               imageFile: file,
                               imagePreviewUrl: event.target?.result as string,
                               media_id: null,
-                            });
+                            }));
                           };
                           reader.readAsDataURL(file);
                         }
                       }}
                       className="block w-full text-sm text-school-muted
-                        file:rounded-lg file:border-0 file:bg-school-gold file:px-4 file:py-2 file:text-sm file:font-semibold file:text-school-navy file:cursor-pointer hover:file:bg-school-gold-hover"
+                        file:rounded-lg file:border-0 file:bg-school-gold file:px-4 file:py-2 file:text-sm file:font-semibold file:text-school-navy file:cursor-pointer hover:file:bg-school-gold-hover disabled:opacity-50"
                     />
                   </div>
                 </div>
@@ -610,18 +644,30 @@ export function ToppersManager({ gradeLevel }: ToppersManagerProps = {}) {
                 <div className="flex gap-4">
                   <button
                     type="submit"
-                    disabled={loading}
-                    className="rounded-lg bg-school-gold px-6 py-3 font-semibold text-school-navy transition-colors hover:bg-school-gold-hover disabled:opacity-50"
+                    disabled={isSubmittingOverall || loading}
+                    className="inline-flex items-center justify-center gap-2 rounded-lg bg-school-gold px-6 py-3 font-semibold text-school-navy transition-colors hover:bg-school-gold-hover disabled:opacity-50"
                   >
-                    {editingTopperId ? 'Update Topper' : 'Add Topper'}
+                    {isSubmittingOverall && (
+                      <span className="h-4 w-4 animate-spin rounded-full border-2 border-school-navy/30 border-t-school-navy" />
+                    )}
+                    {overallMediaCache.isUploadingMedia
+                      ? 'Uploading...'
+                      : overallLock.isLocked
+                      ? 'Saving...'
+                      : editingTopperId
+                      ? 'Update Topper'
+                      : 'Add Topper'}
                   </button>
                   <button
                     type="button"
+                    disabled={isSubmittingOverall}
                     onClick={() => {
+                      if (overallLock.inFlightRef.current) return;
+                      overallMediaCache.resetAll();
                       setShowAddOverallForm(false);
                       setEditingTopperId(null);
                     }}
-                    className="rounded-lg bg-white border border-school-navy/20 px-6 py-3 font-semibold text-school-navy transition-colors hover:bg-school-cream"
+                    className="rounded-lg bg-white border border-school-navy/20 px-6 py-3 font-semibold text-school-navy transition-colors hover:bg-school-cream disabled:opacity-50"
                   >
                     Cancel
                   </button>
@@ -824,17 +870,21 @@ export function ToppersManager({ gradeLevel }: ToppersManagerProps = {}) {
                   <input
                     type="file"
                     accept="image/*"
+                    disabled={isSubmittingSubject}
                     onChange={(e) => {
                       const file = e.target.files?.[0];
-                      if (file) {
-                        setSubjectFormData({
-                          ...subjectFormData,
+                      if (file && !subjectLock.inFlightRef.current) {
+                        subjectMediaCache.invalidateFile();
+                        subjectMediaCache.resetSaveKey();
+                        setSubjectFormData((prev) => ({
+                          ...prev,
                           imageFile: file,
                           imagePreviewUrl: URL.createObjectURL(file),
-                        });
+                          media_id: null,
+                        }));
                       }
                     }}
-                    className="mt-2 w-full rounded-lg border border-school-navy/20 px-4 py-2 text-school-navy"
+                    className="mt-2 w-full rounded-lg border border-school-navy/20 px-4 py-2 text-school-navy disabled:opacity-50"
                   />
                 </div>
 
@@ -891,18 +941,30 @@ export function ToppersManager({ gradeLevel }: ToppersManagerProps = {}) {
                 <div className="flex gap-4">
                   <button
                     type="submit"
-                    disabled={loading}
-                    className="rounded-lg bg-school-gold px-6 py-3 font-semibold text-school-navy transition-colors hover:bg-school-gold-hover disabled:opacity-50"
+                    disabled={isSubmittingSubject || loading}
+                    className="inline-flex items-center justify-center gap-2 rounded-lg bg-school-gold px-6 py-3 font-semibold text-school-navy transition-colors hover:bg-school-gold-hover disabled:opacity-50"
                   >
-                    {editingSubjectTopperId ? 'Update' : 'Add'}
+                    {isSubmittingSubject && (
+                      <span className="h-4 w-4 animate-spin rounded-full border-2 border-school-navy/30 border-t-school-navy" />
+                    )}
+                    {subjectMediaCache.isUploadingMedia
+                      ? 'Uploading...'
+                      : subjectLock.isLocked
+                      ? 'Saving...'
+                      : editingSubjectTopperId
+                      ? 'Update'
+                      : 'Add'}
                   </button>
                   <button
                     type="button"
+                    disabled={isSubmittingSubject}
                     onClick={() => {
+                      if (subjectLock.inFlightRef.current) return;
+                      subjectMediaCache.resetAll();
                       setShowAddSubjectForm(false);
                       setEditingSubjectTopperId(null);
                     }}
-                    className="rounded-lg bg-white border border-school-navy/20 px-6 py-3 font-semibold text-school-navy transition-colors hover:bg-school-cream"
+                    className="rounded-lg bg-white border border-school-navy/20 px-6 py-3 font-semibold text-school-navy transition-colors hover:bg-school-cream disabled:opacity-50"
                   >
                     Cancel
                   </button>

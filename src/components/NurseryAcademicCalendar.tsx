@@ -116,7 +116,7 @@ export function NurseryAcademicCalendar() {
             <p className="text-sm font-bold text-school-navy">
               Academic Calendar PDF
             </p>
-            <p className="mt-1 break-all text-sm text-school-muted">
+            <p className="mt-1 break-words text-sm text-school-muted [overflow-wrap:anywhere]">
               {calendar.fileName}
             </p>
           </div>

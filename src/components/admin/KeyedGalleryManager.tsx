@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { SectionHeader } from './SectionHeader';
 import { Icon } from '../Icon';
 import { validatePhotoUpload } from '../../utils/photoValidation';
+import { createIdempotencyKey, useSingleFlight } from '../../utils/submissionGuard';
 import { useKeyedGallery } from '../../hooks/useKeyedGallery';
 import {
   addKeyedPhoto,
@@ -49,7 +50,8 @@ export function KeyedGalleryManager({
   const [descChanged, setDescChanged] = useState(false);
 
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const [isBusy, setIsBusy] = useState(false);
+  const busyLock = useSingleFlight();
+  const isBusy = busyLock.isLocked;
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
   const [draggedId, setDraggedId] = useState<string | null>(null);
 
@@ -66,81 +68,78 @@ export function KeyedGalleryManager({
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (fileInputRef.current) fileInputRef.current.value = '';
-    if (!file || isBusy) return;
+    if (!file) return;
 
-    setUploadError(null);
-    const validation = validatePhotoUpload(file, altLabel);
-    if (!validation.valid) {
-      setUploadError(validation.error || 'Invalid file.');
-      return;
-    }
+    await busyLock.runExclusive(async () => {
+      setUploadError(null);
+      const validation = validatePhotoUpload(file, altLabel);
+      if (!validation.valid) {
+        setUploadError(validation.error || 'Invalid file.');
+        return;
+      }
 
-    setIsBusy(true);
-    try {
-      // Resolves only after Cloudinary upload and SQLite link both succeed.
-      await addKeyedPhoto(file, configKey, nextOrder(photos), altLabel);
-      await reload();
-    } catch (cause) {
-      setUploadError(errorMessage(cause, 'Failed to upload image. Please try again.'));
-    } finally {
-      setIsBusy(false);
-    }
+      try {
+        // Resolves only after Cloudinary upload and SQLite link both succeed.
+        await addKeyedPhoto(file, configKey, nextOrder(photos), altLabel, createIdempotencyKey());
+        await reload();
+      } catch (cause) {
+        setUploadError(errorMessage(cause, 'Failed to upload image. Please try again.'));
+      }
+    });
   };
 
   const handleDelete = async (photo: KeyedPhoto) => {
+    if (busyLock.inFlightRef.current) return;
     if (deleteConfirm !== photo.configId) {
       setDeleteConfirm(photo.configId);
       return;
     }
-    setDeleteConfirm(null);
-    setUploadError(null);
-    setIsBusy(true);
-    try {
-      await removeKeyedPhoto(photo.configId, photo.mediaId);
-      await reload();
-    } catch (cause) {
-      setUploadError(errorMessage(cause, 'Failed to delete photo. Please try again.'));
-      await reload();
-    } finally {
-      setIsBusy(false);
-    }
+    await busyLock.runExclusive(async () => {
+      setDeleteConfirm(null);
+      setUploadError(null);
+      try {
+        await removeKeyedPhoto(photo.configId, photo.mediaId);
+        await reload();
+      } catch (cause) {
+        setUploadError(errorMessage(cause, 'Failed to delete photo. Please try again.'));
+        await reload();
+      }
+    });
   };
 
   const handleDragStart = (id: string) => setDraggedId(id);
 
   const handleDrop = async (targetId: string) => {
     if (!draggedId || draggedId === targetId) return;
-    const from = photos.findIndex((p) => p.configId === draggedId);
-    const to = photos.findIndex((p) => p.configId === targetId);
-    const reordered = [...photos];
-    const [moved] = reordered.splice(from, 1);
-    reordered.splice(to, 0, moved);
-    setDraggedId(null);
-    setUploadError(null);
-    setIsBusy(true);
-    try {
-      await reorderKeyedPhotos(configKey, reordered.map((p) => p.configId));
-      await reload();
-    } catch (cause) {
-      setUploadError(errorMessage(cause, 'Failed to save the new order.'));
-      await reload();
-    } finally {
-      setIsBusy(false);
-    }
+    await busyLock.runExclusive(async () => {
+      const from = photos.findIndex((p) => p.configId === draggedId);
+      const to = photos.findIndex((p) => p.configId === targetId);
+      const reordered = [...photos];
+      const [moved] = reordered.splice(from, 1);
+      reordered.splice(to, 0, moved);
+      setDraggedId(null);
+      setUploadError(null);
+      try {
+        await reorderKeyedPhotos(configKey, reordered.map((p) => p.configId));
+        await reload();
+      } catch (cause) {
+        setUploadError(errorMessage(cause, 'Failed to save the new order.'));
+        await reload();
+      }
+    });
   };
 
   const handleSaveDescription = async () => {
-    setUploadError(null);
-    setIsBusy(true);
-    try {
-      await saveKeyedDescription(configKey, description);
-      setDescSaved(true);
-      setDescChanged(false);
-    } catch (cause) {
-      setUploadError(errorMessage(cause, 'Failed to save the description.'));
-    } finally {
-      setIsBusy(false);
-    }
+    await busyLock.runExclusive(async () => {
+      setUploadError(null);
+      try {
+        await saveKeyedDescription(configKey, description, createIdempotencyKey());
+        setDescSaved(true);
+        setDescChanged(false);
+      } catch (cause) {
+        setUploadError(errorMessage(cause, 'Failed to save the description.'));
+      }
+    });
   };
 
   const handleDescChange = (val: string) => {
@@ -158,7 +157,10 @@ export function KeyedGalleryManager({
           <h3 className="font-serif text-xl font-bold text-school-navy">Gallery Photographs</h3>
           <button
             type="button"
-            onClick={() => fileInputRef.current?.click()}
+            onClick={() => {
+              if (busyLock.inFlightRef.current) return;
+              fileInputRef.current?.click();
+            }}
             disabled={isBusy}
             className="inline-flex items-center gap-2 rounded-lg bg-school-gold px-4 py-2.5 text-sm font-semibold text-school-navy transition-colors hover:bg-school-gold-hover disabled:opacity-50"
           >
@@ -187,8 +189,13 @@ export function KeyedGalleryManager({
           <p className="py-14 text-center text-sm text-school-muted">Loading photographs…</p>
         ) : photos.length === 0 ? (
           <div
-            className="rounded-xl border-2 border-dashed border-school-navy/20 py-14 text-center cursor-pointer hover:border-school-gold/40 transition-colors"
-            onClick={() => fileInputRef.current?.click()}
+            className={`rounded-xl border-2 border-dashed border-school-navy/20 py-14 text-center transition-colors ${
+              isBusy ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:border-school-gold/40'
+            }`}
+            onClick={() => {
+              if (busyLock.inFlightRef.current) return;
+              fileInputRef.current?.click();
+            }}
           >
             <Icon name="image" className="mx-auto mb-3 h-10 w-10 text-school-gold/40" />
             <p className="text-sm text-school-muted">No photos yet. Click to add the first one.</p>

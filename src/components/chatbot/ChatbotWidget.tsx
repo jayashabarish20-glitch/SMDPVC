@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { ChatStreamError, streamChatMessage, type ChatLanguage, type ChatSource } from '../../services/chatApi';
 import { Icon } from '../Icon';
@@ -22,6 +22,14 @@ export function ChatbotWidget() {
   const [language, setLanguage] = useState<ChatLanguage>('auto');
   const [messages, setMessages] = useState<ChatMessageData[]>([]);
   const [loading, setLoading] = useState(false);
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 639px)').matches : false,
+  );
+  const [mobileViewport, setMobileViewport] = useState<{
+    height: number;
+    offsetTop: number;
+    keyboardOpen: boolean;
+  } | null>(null);
   const sessionId = useRef<string | null>(null);
   const counter = useRef(0);
   const inFlight = useRef(false); // synchronous guard against double submits
@@ -39,6 +47,41 @@ export function ChatbotWidget() {
     abortRef.current?.abort();
     if (frame.current !== null) cancelAnimationFrame(frame.current);
   }, []);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 639px)');
+    const syncBreakpoint = () => setIsMobile(mq.matches);
+    syncBreakpoint();
+    mq.addEventListener('change', syncBreakpoint);
+    return () => mq.removeEventListener('change', syncBreakpoint);
+  }, []);
+
+  // Track visualViewport on mobile so the chat stays above the software keyboard
+  useEffect(() => {
+    if (!open || !isMobile) {
+      setMobileViewport(null);
+      return;
+    }
+
+    const updateViewport = () => {
+      const vv = window.visualViewport;
+      const height = vv ? vv.height : window.innerHeight;
+      const offsetTop = vv ? vv.offsetTop : 0;
+      const keyboardOpen = window.innerHeight - height > 80 || height < 560;
+      setMobileViewport({ height, offsetTop, keyboardOpen });
+    };
+
+    updateViewport();
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', updateViewport);
+    vv?.addEventListener('scroll', updateViewport);
+    window.addEventListener('resize', updateViewport);
+    return () => {
+      vv?.removeEventListener('resize', updateViewport);
+      vv?.removeEventListener('scroll', updateViewport);
+      window.removeEventListener('resize', updateViewport);
+    };
+  }, [open, isMobile]);
 
   const send = useCallback(
     async (text: string) => {
@@ -116,39 +159,81 @@ export function ChatbotWidget() {
 
   const close = useCallback(() => setOpen(false), []);
 
+  const mobilePanelStyle: CSSProperties | undefined =
+    isMobile && mobileViewport
+      ? mobileViewport.keyboardOpen
+        ? {
+            top: `${Math.round(mobileViewport.offsetTop + 8)}px`,
+            bottom: 'auto',
+            height: `${Math.max(220, Math.round(mobileViewport.height - 16))}px`,
+            transformOrigin: 'bottom center',
+          }
+        : {
+            bottom: 'calc(env(safe-area-inset-bottom) + 0.75rem)',
+            height: `min(34rem, ${Math.max(280, Math.round(mobileViewport.height - 88))}px)`,
+            transformOrigin: 'bottom center',
+          }
+      : { transformOrigin: 'bottom right' };
+
   return (
-    <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+5rem)] right-[calc(env(safe-area-inset-right)+1rem)] z-40 flex flex-col items-end gap-3">
+    <>
       <AnimatePresence>
-        {open && (
+        {open && isMobile && (
           <motion.div
-            initial={shouldReduceMotion ? false : { opacity: 0, y: 16, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={shouldReduceMotion ? undefined : { opacity: 0, y: 16, scale: 0.97 }}
-            transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-            style={{ transformOrigin: 'bottom right' }}
-          >
-            <ChatWindow
-              messages={messages}
-              loading={loading}
-              language={language}
-              onLanguageChange={setLanguage}
-              onSend={send}
-              onClear={clear}
-              onClose={close}
-            />
-          </motion.div>
+            key="chatbot-mobile-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            aria-hidden="true"
+            onClick={close}
+            className="fixed inset-0 z-50 bg-school-deep/40 backdrop-blur-[1px] sm:hidden"
+          />
         )}
       </AnimatePresence>
 
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        aria-label={open ? t.close : t.open}
-        className="flex h-14 w-14 items-center justify-center rounded-full border border-white/20 bg-school-gold text-school-navy shadow-2xl transition-transform hover:scale-105 hover:bg-school-gold-hover focus:outline-none focus:ring-4 focus:ring-school-gold/30"
+      <div
+        className={`fixed right-[calc(env(safe-area-inset-right)+1rem)] bottom-[calc(env(safe-area-inset-bottom)+5rem)] flex flex-col items-end gap-3 ${
+          open && isMobile ? 'z-50' : 'z-40'
+        }`}
       >
-        <Icon name={open ? 'close' : 'sparkles'} className="h-6 w-6" />
-      </button>
-    </div>
+        <AnimatePresence>
+          {open && (
+            <motion.div
+              key="chatbot-panel"
+              initial={shouldReduceMotion ? false : { opacity: 0, y: 16, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={shouldReduceMotion ? undefined : { opacity: 0, y: 16, scale: 0.97 }}
+              transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+              style={mobilePanelStyle}
+              className="fixed inset-x-3 z-50 flex flex-col sm:static sm:inset-auto sm:z-auto"
+            >
+              <ChatWindow
+                messages={messages}
+                loading={loading}
+                language={language}
+                onLanguageChange={setLanguage}
+                onSend={send}
+                onClear={clear}
+                onClose={close}
+                viewportHeight={mobileViewport?.height}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          aria-label={open ? t.close : t.open}
+          className={`h-14 w-14 items-center justify-center rounded-full border border-white/20 bg-school-gold text-school-navy shadow-2xl transition-transform hover:scale-105 hover:bg-school-gold-hover focus:outline-none focus:ring-4 focus:ring-school-gold/30 ${
+            open ? 'hidden sm:flex' : 'flex'
+          }`}
+        >
+          <Icon name={open ? 'close' : 'sparkles'} className="h-6 w-6" />
+        </button>
+      </div>
+    </>
   );
 }

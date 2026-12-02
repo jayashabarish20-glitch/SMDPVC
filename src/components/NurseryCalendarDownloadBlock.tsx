@@ -43,11 +43,11 @@ export function NurseryCalendarDownloadBlock({ calendar }: NurseryCalendarDownlo
 
       <div className="mt-6 flex flex-col gap-4 sm:flex-row sm:items-center">
         {/* File info card */}
-        <div className="flex flex-1 items-center gap-3 rounded-xl border border-school-navy/10 bg-school-cream-alt px-4 py-3">
+        <div className="flex w-full min-w-0 flex-1 items-center gap-3 rounded-xl border border-school-navy/10 bg-school-cream-alt px-4 py-3">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-school-navy/10">
             <Icon name="upload" className="h-4 w-4 text-school-navy" />
           </span>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold text-school-navy">{calendar.filename}</p>
             <p className="mt-0.5 text-xs text-school-muted">
               Uploaded {new Date(calendar.uploadedAt).toLocaleDateString('en-IN', {
@@ -62,9 +62,9 @@ export function NurseryCalendarDownloadBlock({ calendar }: NurseryCalendarDownlo
         {/* Download button */}
         <button
           onClick={handleDownload}
-          className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-school-gold px-6 py-3 text-sm font-semibold text-school-navy transition-colors hover:bg-school-gold-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-school-gold/60"
+          className="inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-school-gold px-5 py-3 text-sm font-semibold text-school-navy transition-colors hover:bg-school-gold-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-school-gold/60 sm:w-auto sm:px-6"
         >
-          <Icon name="arrow" className="h-4 w-4" />
+          <Icon name="arrow" className="h-4 w-4 shrink-0" />
           Download Academic Calendar
         </button>
       </div>

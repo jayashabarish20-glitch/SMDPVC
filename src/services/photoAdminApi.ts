@@ -148,7 +148,11 @@ class PhotoAdminApiClient {
    * Upload a photo to media library
    * POST /api/media/upload
    */
-  async uploadPhoto(file: File, altText?: string): Promise<MediaResponse> {
+  async uploadPhoto(
+    file: File,
+    altText?: string,
+    idempotencyKey?: string,
+  ): Promise<MediaResponse> {
     const formData = new FormData();
     formData.append('file', file);
     if (altText) {
@@ -157,6 +161,7 @@ class PhotoAdminApiClient {
 
     return this.requestFormData<MediaResponse>('/media/upload', {
       method: 'POST',
+      headers: idempotencyKey ? { 'X-Idempotency-Key': idempotencyKey } : undefined,
       body: formData,
     });
   }
@@ -165,7 +170,12 @@ class PhotoAdminApiClient {
    * Replace an existing photo in media library
    * PUT /api/media/{media_id}
    */
-  async replacePhoto(mediaId: string, file: File, altText?: string): Promise<MediaResponse> {
+  async replacePhoto(
+    mediaId: string,
+    file: File,
+    altText?: string,
+    idempotencyKey?: string,
+  ): Promise<MediaResponse> {
     const formData = new FormData();
     formData.append('file', file);
     if (altText) {
@@ -174,6 +184,7 @@ class PhotoAdminApiClient {
 
     return this.requestFormData<MediaResponse>(`/media/${mediaId}`, {
       method: 'PUT',
+      headers: idempotencyKey ? { 'X-Idempotency-Key': idempotencyKey } : undefined,
       body: formData,
     });
   }

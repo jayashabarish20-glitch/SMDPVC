@@ -25,11 +25,11 @@ export function CoursesOfferedSection({ groups }: CoursesOfferedSectionProps) {
       {sorted.map((group) => (
         <div
           key={group.id}
-          className="rounded-2xl border border-school-navy/8 bg-white p-5 shadow-sm"
+          className="min-w-0 rounded-2xl border border-school-navy/8 bg-white p-4 sm:p-5 shadow-sm"
         >
           {/* Group name bar */}
-          <div className="mb-4 inline-block rounded-lg bg-school-navy px-3 py-1">
-            <span className="text-xs font-bold uppercase tracking-wider text-school-gold">
+          <div className="mb-4 inline-block max-w-full rounded-lg bg-school-navy px-3 py-1">
+            <span className="text-xs font-bold uppercase tracking-wider text-school-gold break-words">
               {group.name}
             </span>
           </div>
@@ -40,9 +40,9 @@ export function CoursesOfferedSection({ groups }: CoursesOfferedSectionProps) {
           ) : (
             <ul className="space-y-1.5">
               {group.subjects.map((subject, idx) => (
-                <li key={`${subject}-${idx}`} className="flex items-center gap-2 text-sm text-school-navy">
-                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-school-gold" />
-                  {subject}
+                <li key={`${subject}-${idx}`} className="flex items-start gap-2 text-sm text-school-navy break-words">
+                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-school-gold" />
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{subject}</span>
                 </li>
               ))}
             </ul>

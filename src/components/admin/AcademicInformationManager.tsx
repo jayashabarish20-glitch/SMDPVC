@@ -1,5 +1,10 @@
 import { useState, useEffect, useRef } from 'react';
 import { getToken } from '../../utils/storage';
+import {
+  buildAdminJsonHeaders,
+  useSingleFlight,
+  useUploadOnceCache,
+} from '../../utils/submissionGuard';
 import { Icon } from '../Icon';
 import { mediaUrl, type MediaRef } from '../../utils/mediaUrl';
 import { SectionHeader } from './SectionHeader';
@@ -33,11 +38,14 @@ export function AcademicInformationManager() {
     is_active: true,
     media_id: null,
   });
-  const [isUploading, setIsUploading] = useState(false);
+  const submitLock = useSingleFlight();
+  const actionLock = useSingleFlight();
+  const mediaCache = useUploadOnceCache();
+  const isUploading = mediaCache.isUploadingMedia;
+  const isSaving = submitLock.isLocked;
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const token = getToken();
   const API_BASE = '/api/admin';
 
   useEffect(() => {
@@ -48,7 +56,7 @@ export function AcademicInformationManager() {
     try {
       setLoading(true);
       const response = await fetch(`${API_BASE}/academic-information`, {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${getToken()}` },
       });
       if (!response.ok) throw new Error('Failed to load academic information');
       const data = await response.json();
@@ -61,108 +69,83 @@ export function AcademicInformationManager() {
     }
   };
 
-  const handlePdfUpload = async (file: File): Promise<string | null> => {
-    try {
-      setIsUploading(true);
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('alt_text', 'Academic PDF');
-
-      const response = await fetch('/api/media/upload', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: formData,
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error((errorData as any).detail || 'Upload failed');
-      }
-
-      const data = await response.json();
-      return data.id;
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Upload failed';
-      setError(message);
-      return null;
-    } finally {
-      setIsUploading(false);
-    }
-  };
-
   const handleSave = async (data: InfoFormData) => {
-    if (!data.title.trim()) {
-      setError('Title is required');
-      return;
-    }
-
-    if (!data.pdfFile && !data.media_id) {
-      setError('Please upload a PDF');
-      return;
-    }
-
-    try {
-      setError(null);
-      let mediaId = data.media_id;
-
-      if (data.pdfFile) {
-        const uploadedId = await handlePdfUpload(data.pdfFile);
-        if (!uploadedId) return;
-        mediaId = uploadedId;
+    await submitLock.runExclusive(async () => {
+      if (!data.title.trim()) {
+        setError('Title is required');
+        return;
       }
 
-      const payload = {
-        title: data.title,
-        description: data.description,
-        is_active: data.is_active,
-        media_id: mediaId,
-      };
-
-      const response = await fetch(`${API_BASE}/academic-information`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(payload),
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error((errorData as any).detail || 'Save failed');
+      if (!data.pdfFile && !data.media_id) {
+        setError('Please upload a PDF');
+        return;
       }
 
-      await loadInfo();
-      setCreateForm({
-        title: '',
-        description: '',
-        is_active: true,
-        media_id: null,
-      });
-      setCreating(false);
-      setSuccessMessage('Academic information saved successfully.');
-      setTimeout(() => setSuccessMessage(null), 3000);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Save failed');
-    }
+      try {
+        setError(null);
+        let mediaId = data.media_id;
+
+        if (data.pdfFile) {
+          mediaId = await mediaCache.uploadOnce(
+            data.pdfFile,
+            data.title.trim() || 'Academic PDF',
+          );
+        }
+
+        const payload = {
+          title: data.title,
+          description: data.description,
+          is_active: data.is_active,
+          media_id: mediaId,
+        };
+
+        const response = await fetch(`${API_BASE}/academic-information`, {
+          method: 'POST',
+          headers: buildAdminJsonHeaders(getToken(), mediaCache.getSaveKey()),
+          body: JSON.stringify(payload),
+        });
+
+        if (!response.ok) {
+          const errorData = await response.json().catch(() => ({}));
+          throw new Error((errorData as any).detail || 'Save failed');
+        }
+
+        mediaCache.resetAll();
+        await loadInfo();
+        setCreateForm({
+          title: '',
+          description: '',
+          is_active: true,
+          media_id: null,
+        });
+        if (fileInputRef.current) fileInputRef.current.value = '';
+        setCreating(false);
+        setSuccessMessage('Academic information saved successfully.');
+        setTimeout(() => setSuccessMessage(null), 3000);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Save failed');
+      }
+    });
   };
 
   const handleDelete = async (infoId: string) => {
-    try {
-      setError(null);
-      const response = await fetch(`${API_BASE}/academic-information/${infoId}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
-      });
+    await actionLock.runExclusive(async () => {
+      try {
+        setError(null);
+        const response = await fetch(`${API_BASE}/academic-information/${infoId}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${getToken()}` },
+        });
 
-      if (!response.ok) throw new Error('Delete failed');
+        if (!response.ok) throw new Error('Delete failed');
 
-      await loadInfo();
-      setSuccessMessage('Information deleted successfully.');
-      setTimeout(() => setSuccessMessage(null), 3000);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Delete failed');
-    }
+        await loadInfo();
+        setSuccessMessage('Information deleted successfully.');
+        setTimeout(() => setSuccessMessage(null), 3000);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Delete failed');
+      }
+    });
   };
 
   if (loading) return <p className="text-center text-school-muted">Loading information...</p>;
@@ -189,7 +172,11 @@ export function AcademicInformationManager() {
 
       {!creating && (
         <button
-          onClick={() => setCreating(true)}
+          type="button"
+          onClick={() => {
+            mediaCache.resetAll();
+            setCreating(true);
+          }}
           className="mb-6 rounded-lg bg-school-gold px-4 py-2.5 text-sm font-semibold text-school-navy hover:bg-school-gold-hover"
         >
           <Icon name="plus" className="inline h-4 w-4 mr-2" />
@@ -198,7 +185,13 @@ export function AcademicInformationManager() {
       )}
 
       {creating && (
-        <div className="mb-6 rounded-2xl border border-school-navy/10 bg-white p-6 space-y-4">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleSave(createForm);
+          }}
+          className="mb-6 rounded-2xl border border-school-navy/10 bg-white p-6 space-y-4"
+        >
           <h3 className="font-serif text-xl font-bold text-school-navy">New Academic Information</h3>
 
           <div>
@@ -207,8 +200,12 @@ export function AcademicInformationManager() {
               type="text"
               placeholder="e.g., Time Table"
               value={createForm.title}
-              onChange={(e) => setCreateForm({ ...createForm, title: e.target.value })}
-              className="w-full rounded-lg border border-school-navy/15 px-3 py-2 text-school-navy focus:border-school-gold focus:outline-none"
+              disabled={isSaving || isUploading}
+              onChange={(e) => {
+                mediaCache.resetSaveKey();
+                setCreateForm({ ...createForm, title: e.target.value });
+              }}
+              className="w-full rounded-lg border border-school-navy/15 px-3 py-2 text-school-navy focus:border-school-gold focus:outline-none disabled:opacity-50"
             />
           </div>
 
@@ -216,16 +213,24 @@ export function AcademicInformationManager() {
             <label className="block text-sm font-semibold text-school-navy mb-1">Description</label>
             <textarea
               value={createForm.description}
-              onChange={(e) => setCreateForm({ ...createForm, description: e.target.value })}
+              disabled={isSaving || isUploading}
+              onChange={(e) => {
+                mediaCache.resetSaveKey();
+                setCreateForm({ ...createForm, description: e.target.value });
+              }}
               rows={2}
-              className="w-full rounded-lg border border-school-navy/15 px-3 py-2 text-school-navy focus:border-school-gold focus:outline-none"
+              className="w-full rounded-lg border border-school-navy/15 px-3 py-2 text-school-navy focus:border-school-gold focus:outline-none disabled:opacity-50"
             />
           </div>
 
           <div>
             <button
-              onClick={() => fileInputRef.current?.click()}
-              disabled={isUploading}
+              type="button"
+              onClick={() => {
+                if (submitLock.inFlightRef.current || mediaCache.uploadingFileRef.current) return;
+                fileInputRef.current?.click();
+              }}
+              disabled={isUploading || isSaving}
               className="rounded-lg bg-school-gold px-3 py-2 text-sm font-semibold text-school-navy hover:bg-school-gold-hover disabled:opacity-50"
             >
               <Icon name={createForm.pdfFile ? 'upload' : 'book'} className="inline h-4 w-4 mr-2" />
@@ -235,10 +240,15 @@ export function AcademicInformationManager() {
               ref={fileInputRef}
               type="file"
               accept=".pdf"
+              disabled={isUploading || isSaving}
               onChange={(e) => {
                 const file = e.target.files?.[0];
-                if (file) {
-                  setCreateForm({ ...createForm, pdfFile: file });
+                if (fileInputRef.current) fileInputRef.current.value = '';
+                if (file && !submitLock.inFlightRef.current && !mediaCache.uploadingFileRef.current) {
+                  setError(null);
+                  mediaCache.invalidateFile();
+                  mediaCache.resetSaveKey();
+                  setCreateForm((prev) => ({ ...prev, pdfFile: file }));
                 }
               }}
               className="hidden"
@@ -250,13 +260,21 @@ export function AcademicInformationManager() {
 
           <div className="flex gap-2">
             <button
-              onClick={() => handleSave(createForm)}
-              className="flex-1 rounded-lg bg-school-gold px-4 py-2.5 text-sm font-semibold text-school-navy hover:bg-school-gold-hover"
+              type="submit"
+              disabled={isSaving || isUploading}
+              className="flex-1 inline-flex items-center justify-center gap-2 rounded-lg bg-school-gold px-4 py-2.5 text-sm font-semibold text-school-navy hover:bg-school-gold-hover disabled:opacity-50"
             >
-              Save
+              {(isSaving || isUploading) && (
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-school-navy/30 border-t-school-navy" />
+              )}
+              {isUploading ? 'Uploading...' : isSaving ? 'Saving...' : 'Save'}
             </button>
             <button
+              type="button"
+              disabled={isSaving || isUploading}
               onClick={() => {
+                if (submitLock.inFlightRef.current || mediaCache.uploadingFileRef.current) return;
+                mediaCache.resetAll();
                 setCreating(false);
                 setCreateForm({
                   title: '',
@@ -264,13 +282,14 @@ export function AcademicInformationManager() {
                   is_active: true,
                   media_id: null,
                 });
+                if (fileInputRef.current) fileInputRef.current.value = '';
               }}
-              className="flex-1 rounded-lg border border-school-navy/15 px-4 py-2.5 text-sm font-semibold text-school-navy hover:bg-school-cream"
+              className="flex-1 rounded-lg border border-school-navy/15 px-4 py-2.5 text-sm font-semibold text-school-navy hover:bg-school-cream disabled:opacity-50"
             >
               Cancel
             </button>
           </div>
-        </div>
+        </form>
       )}
 
       {infos.length > 0 && (

@@ -184,7 +184,7 @@ export function Header({ page, branding }: HeaderProps) {
               {/* Left: School Logo & School Branding */}
               <a
                 href="/"
-                className="group flex min-w-0 shrink-0 items-center gap-2.5 sm:gap-3.5 md:gap-4"
+                className="group flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3.5 md:gap-4 lg:flex-initial"
                 aria-label={`${branding.fullName} home`}
                 onClick={closeMenu}
               >
@@ -244,7 +244,7 @@ export function Header({ page, branding }: HeaderProps) {
                   ref={menuButtonRef}
                   type="button"
                   whileTap={{ scale: 0.92 }}
-                  className={`flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-full transition-colors flex lg:hidden ${
+                  className={`flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-full transition-colors lg:hidden ${
                     scrolled && !menuOpen ? "text-school-navy hover:bg-black/5" : "text-white hover:bg-white/10"
                   }`}
                   aria-label={menuOpen ? "Close menu" : "Open menu"}
@@ -287,7 +287,7 @@ export function Header({ page, branding }: HeaderProps) {
               {/* Left: School Logo & School Branding */}
               <a
                 href="/"
-                className="group flex min-w-0 shrink-0 items-center gap-2.5 sm:gap-3.5 md:gap-4"
+                className="group flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3.5 md:gap-4 lg:flex-initial"
                 aria-label={`${branding.fullName} home`}
                 onClick={closeMenu}
               >

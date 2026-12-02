@@ -1,6 +1,15 @@
 import { useRef, useState, useEffect, useMemo } from 'react';
 import { getToken } from '../../utils/storage';
-import { handleFileInput, type UploadedImage } from '../../utils/imageUpload';
+import {
+  fileToDataUrl,
+  validateImageFile,
+  type UploadedImage,
+} from '../../utils/imageUpload';
+import {
+  buildAdminJsonHeaders,
+  useSingleFlight,
+  useUploadOnceCache,
+} from '../../utils/submissionGuard';
 import { Icon } from '../Icon';
 import { SectionHeader } from './SectionHeader';
 
@@ -36,7 +45,11 @@ export function AlumniManager() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
-  const [isUploading, setIsUploading] = useState(false);
+  const submitLock = useSingleFlight();
+  const actionLock = useSingleFlight();
+  const mediaCache = useUploadOnceCache();
+  const isUploading = mediaCache.isUploadingMedia;
+  const isSaving = submitLock.isLocked;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [currentEditingData, setCurrentEditingData] = useState<AlumniFormData | null>(null);
   const [createForm, setCreateForm] = useState<AlumniFormData>({
@@ -126,47 +139,20 @@ export function AlumniManager() {
       .reverse();
   }, [alumni]);
 
-  const handleImageUpload = async (file: File): Promise<string | null> => {
-    try {
-      setIsUploading(true);
-
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('alt_text', 'Alumni photo');
-
-      const response = await fetch('/api/media/upload', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: formData,
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error((errorData as any).detail || 'Upload failed');
-      }
-
-      const data = await response.json();
-      return data.id;
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Upload failed';
-      setError(message);
-      return null;
-    } finally {
-      setIsUploading(false);
-    }
-  };
-
   const handleCreateChange = (key: keyof AlumniFormData, value: unknown) => {
+    mediaCache.resetSaveKey();
     setCreateForm((prev) => ({ ...prev, [key]: value }));
   };
 
   const handleEditChange = (key: keyof AlumniFormData, value: unknown) => {
     if (currentEditingData) {
+      mediaCache.resetSaveKey();
       setCurrentEditingData({ ...currentEditingData, [key]: value });
     }
   };
 
   const startEdit = (alum: Alumni) => {
+    mediaCache.resetSaveKey();
     setEditingId(alum.id);
     setCurrentEditingData({
       name: alum.name,
@@ -179,77 +165,84 @@ export function AlumniManager() {
   };
 
   const handleSave = async (data: AlumniFormData, alumniId?: string) => {
-    if (!data.name.trim() || !data.batch_year.trim()) {
-      setError('Name and batch year are required');
-      return;
-    }
-
-    try {
-      setError(null);
-      let mediaId = data.media_id;
-
-      if (data.imageFile) {
-        const uploadedId = await handleImageUpload(data.imageFile);
-        if (!uploadedId) return;
-        mediaId = uploadedId;
+    await submitLock.runExclusive(async () => {
+      if (!data.name.trim() || !data.batch_year.trim()) {
+        setError('Name and batch year are required');
+        return;
       }
 
-      const payload = {
-        name: data.name,
-        batch_year: data.batch_year,
-        description: data.description,
-        is_published: data.is_published,
-        media_id: mediaId,
-      };
+      try {
+        setError(null);
+        let mediaId = data.media_id;
 
-      const url = alumniId ? `${API_BASE}/alumni/${alumniId}` : `${API_BASE}/alumni`;
-      const method = alumniId ? 'PATCH' : 'POST';
+        if (data.imageFile) {
+          mediaId = await mediaCache.uploadOnce(
+            data.imageFile,
+            `${data.name.trim() || 'Alumni'} photo`,
+          );
+        }
 
-      const response = await fetch(url, {
-        method,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(payload),
-      });
+        const payload = {
+          name: data.name,
+          batch_year: data.batch_year,
+          description: data.description,
+          is_published: data.is_published,
+          media_id: mediaId,
+        };
 
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error((errorData as any).detail || 'Save failed');
+        const url = alumniId ? `${API_BASE}/alumni/${alumniId}` : `${API_BASE}/alumni`;
+        const method = alumniId ? 'PATCH' : 'POST';
+
+        const response = await fetch(url, {
+          method,
+          headers: buildAdminJsonHeaders(getToken(), mediaCache.getSaveKey()),
+          body: JSON.stringify(payload),
+        });
+
+        if (!response.ok) {
+          const errorData = await response.json().catch(() => ({}));
+          throw new Error((errorData as any).detail || 'Save failed');
+        }
+
+        mediaCache.resetAll();
+        await loadAlumni();
+        if (!alumniId) {
+          setCreateForm({
+            name: '',
+            batch_year: '',
+            description: '',
+            is_published: false,
+            media_id: null,
+          });
+          if (fileInputRef.current) fileInputRef.current.value = '';
+          setCreating(false);
+        }
+        setEditingId(null);
+        setCurrentEditingData(null);
+        setCurrentPage(1);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Save failed');
       }
-
-      await loadAlumni();
-      setCreateForm({
-        name: '',
-        batch_year: '',
-        description: '',
-        is_published: false,
-        media_id: null,
-      });
-      setEditingId(null);
-      setCurrentEditingData(null);
-      setCurrentPage(1);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Save failed');
-    }
+    });
   };
 
   const handleDelete = async (alumniId: string) => {
-    try {
-      setError(null);
-      const response = await fetch(`${API_BASE}/alumni/${alumniId}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
-      });
+    await actionLock.runExclusive(async () => {
+      try {
+        setError(null);
+        const response = await fetch(`${API_BASE}/alumni/${alumniId}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${getToken()}` },
+        });
 
-      if (!response.ok) throw new Error('Delete failed');
+        if (!response.ok) throw new Error('Delete failed');
 
-      await loadAlumni();
-      setDeleteConfirm(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Delete failed');
-    }
+        await loadAlumni();
+        setDeleteConfirm(null);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Delete failed');
+      }
+    });
   };
 
   if (loading) return <p className="text-center text-school-muted">Loading alumni...</p>;
@@ -271,14 +264,24 @@ export function AlumniManager() {
       {/* Add Alumni Form */}
       {!creating ? (
         <button
-          onClick={() => setCreating(true)}
+          type="button"
+          onClick={() => {
+            mediaCache.resetAll();
+            setCreating(true);
+          }}
           className="mb-6 rounded-lg bg-school-gold px-4 py-2.5 text-sm font-semibold text-school-navy hover:bg-school-gold-hover"
         >
           <Icon name="plus" className="inline h-4 w-4 mr-2" />
           Add Alumni
         </button>
       ) : (
-        <div className="mb-6 rounded-2xl border border-school-navy/10 bg-white p-6 space-y-4">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleSave(createForm);
+          }}
+          className="mb-6 rounded-2xl border border-school-navy/10 bg-white p-6 space-y-4"
+        >
           <h3 className="font-serif text-xl font-bold text-school-navy">New Alumni</h3>
 
           <div>
@@ -286,8 +289,9 @@ export function AlumniManager() {
             <input
               type="text"
               value={createForm.name}
+              disabled={isSaving || isUploading}
               onChange={(e) => handleCreateChange('name', e.target.value)}
-              className="w-full rounded-lg border border-school-navy/15 px-3 py-2 text-school-navy focus:border-school-gold focus:outline-none"
+              className="w-full rounded-lg border border-school-navy/15 px-3 py-2 text-school-navy focus:border-school-gold focus:outline-none disabled:opacity-50"
             />
           </div>
 
@@ -297,8 +301,9 @@ export function AlumniManager() {
               type="text"
               placeholder="e.g., 2015"
               value={createForm.batch_year}
+              disabled={isSaving || isUploading}
               onChange={(e) => handleCreateChange('batch_year', e.target.value)}
-              className="w-full rounded-lg border border-school-navy/15 px-3 py-2 text-school-navy focus:border-school-gold focus:outline-none"
+              className="w-full rounded-lg border border-school-navy/15 px-3 py-2 text-school-navy focus:border-school-gold focus:outline-none disabled:opacity-50"
             />
           </div>
 
@@ -306,16 +311,21 @@ export function AlumniManager() {
             <label className="block text-sm font-semibold text-school-navy mb-1">Description</label>
             <textarea
               value={createForm.description}
+              disabled={isSaving || isUploading}
               onChange={(e) => handleCreateChange('description', e.target.value)}
               rows={3}
-              className="w-full rounded-lg border border-school-navy/15 px-3 py-2 text-school-navy focus:border-school-gold focus:outline-none"
+              className="w-full rounded-lg border border-school-navy/15 px-3 py-2 text-school-navy focus:border-school-gold focus:outline-none disabled:opacity-50"
             />
           </div>
 
           <div>
             <button
-              onClick={() => fileInputRef.current?.click()}
-              disabled={isUploading}
+              type="button"
+              onClick={() => {
+                if (submitLock.inFlightRef.current || mediaCache.uploadingFileRef.current) return;
+                fileInputRef.current?.click();
+              }}
+              disabled={isUploading || isSaving}
               className="rounded-lg bg-school-gold px-3 py-2 text-sm font-semibold text-school-navy hover:bg-school-gold-hover disabled:opacity-50"
             >
               <Icon name={createForm.imageFile ? 'upload' : 'image'} className="inline h-4 w-4 mr-2" />
@@ -325,15 +335,25 @@ export function AlumniManager() {
               ref={fileInputRef}
               type="file"
               accept=".jpg,.jpeg,.png,.webp"
+              disabled={isUploading || isSaving}
               onChange={async (e) => {
                 const file = e.target.files?.[0];
-                if (file) {
-                  const result = await handleFileInput(e);
-                  if ('dataUrl' in result) {
-                    handleCreateChange('imageFile', file);
-                    handleCreateChange('imagePreviewUrl', (result as UploadedImage).dataUrl);
-                  }
+                if (fileInputRef.current) fileInputRef.current.value = '';
+                if (!file || submitLock.inFlightRef.current || mediaCache.uploadingFileRef.current) return;
+                const validationErr = validateImageFile(file);
+                if (validationErr) {
+                  setError(validationErr.message);
+                  return;
                 }
+                const result = await fileToDataUrl(file);
+                setError(null);
+                mediaCache.invalidateFile();
+                mediaCache.resetSaveKey();
+                setCreateForm((prev) => ({
+                  ...prev,
+                  imageFile: file,
+                  imagePreviewUrl: (result as UploadedImage).dataUrl,
+                }));
               }}
               className="hidden"
             />
@@ -348,6 +368,7 @@ export function AlumniManager() {
             <input
               type="checkbox"
               checked={createForm.is_published}
+              disabled={isSaving || isUploading}
               onChange={(e) => handleCreateChange('is_published', e.target.checked)}
               className="rounded"
             />
@@ -356,22 +377,31 @@ export function AlumniManager() {
 
           <div className="flex gap-2">
             <button
-              onClick={() => handleSave(createForm)}
-              className="flex-1 rounded-lg bg-school-navy px-4 py-2 text-sm font-semibold text-white hover:bg-school-navy-light"
+              type="submit"
+              disabled={isSaving || isUploading}
+              className="flex-1 inline-flex items-center justify-center gap-2 rounded-lg bg-school-navy px-4 py-2 text-sm font-semibold text-white hover:bg-school-navy-light disabled:opacity-50"
             >
-              Save Alumni
+              {(isSaving || isUploading) && (
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+              )}
+              {isUploading ? 'Uploading...' : isSaving ? 'Saving...' : 'Save Alumni'}
             </button>
             <button
+              type="button"
+              disabled={isSaving || isUploading}
               onClick={() => {
+                if (submitLock.inFlightRef.current || mediaCache.uploadingFileRef.current) return;
+                mediaCache.resetAll();
                 setCreating(false);
                 setCreateForm({ name: '', batch_year: '', description: '', is_published: false, media_id: null });
+                if (fileInputRef.current) fileInputRef.current.value = '';
               }}
-              className="flex-1 rounded-lg border border-school-navy/15 px-4 py-2 text-sm font-semibold text-school-navy hover:bg-school-cream"
+              className="flex-1 rounded-lg border border-school-navy/15 px-4 py-2 text-sm font-semibold text-school-navy hover:bg-school-cream disabled:opacity-50"
             >
               Cancel
             </button>
           </div>
-        </div>
+        </form>
       )}
 
       {/* Search, Filter, and Sort Controls */}
@@ -445,48 +475,61 @@ export function AlumniManager() {
           paginatedAlumni.map((alum) => (
             <div key={alum.id} className="rounded-lg border border-school-navy/10 bg-white p-4">
               {editingId === alum.id && currentEditingData ? (
-                <div className="space-y-3">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void handleSave(currentEditingData, alum.id);
+                  }}
+                  className="space-y-3"
+                >
                   <input
                     type="text"
                     value={currentEditingData.name}
+                    disabled={isSaving}
                     onChange={(e) => handleEditChange('name', e.target.value)}
-                    className="w-full rounded border border-school-navy/15 px-2 py-1 text-school-navy"
+                    className="w-full rounded border border-school-navy/15 px-2 py-1 text-school-navy disabled:opacity-50"
                   />
                   <input
                     type="text"
                     value={currentEditingData.batch_year}
+                    disabled={isSaving}
                     onChange={(e) => handleEditChange('batch_year', e.target.value)}
-                    className="w-full rounded border border-school-navy/15 px-2 py-1 text-school-navy"
+                    className="w-full rounded border border-school-navy/15 px-2 py-1 text-school-navy disabled:opacity-50"
                   />
                   <textarea
                     value={currentEditingData.description}
+                    disabled={isSaving}
                     onChange={(e) => handleEditChange('description', e.target.value)}
                     rows={2}
-                    className="w-full rounded border border-school-navy/15 px-2 py-1 text-school-navy"
+                    className="w-full rounded border border-school-navy/15 px-2 py-1 text-school-navy disabled:opacity-50"
                   />
                   <label className="flex items-center gap-2">
                     <input
                       type="checkbox"
                       checked={currentEditingData.is_published}
+                      disabled={isSaving}
                       onChange={(e) => handleEditChange('is_published', e.target.checked)}
                     />
                     <span className="text-xs text-school-navy">Published</span>
                   </label>
                   <div className="flex gap-2">
                     <button
-                      onClick={() => handleSave(currentEditingData, alum.id)}
-                      className="rounded bg-school-navy px-3 py-1 text-xs font-semibold text-white"
+                      type="submit"
+                      disabled={isSaving}
+                      className="rounded bg-school-navy px-3 py-1 text-xs font-semibold text-white disabled:opacity-50"
                     >
-                      Save
+                      {isSaving ? 'Saving...' : 'Save'}
                     </button>
                     <button
+                      type="button"
+                      disabled={isSaving}
                       onClick={() => setEditingId(null)}
-                      className="rounded border border-school-navy/15 px-3 py-1 text-xs"
+                      className="rounded border border-school-navy/15 px-3 py-1 text-xs disabled:opacity-50"
                     >
                       Cancel
                     </button>
                   </div>
-                </div>
+                </form>
               ) : (
                 <>
                   <div className="flex items-start justify-between">

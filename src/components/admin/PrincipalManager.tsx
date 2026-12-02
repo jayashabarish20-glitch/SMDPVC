@@ -9,6 +9,7 @@ import {
   clearSinglePhoto,
 } from '../../services/photoKeyApi';
 import { principalRecordKey } from '../../hooks/usePublicPrincipal';
+import { createIdempotencyKey, useSingleFlight } from '../../utils/submissionGuard';
 import { Icon } from '../Icon';
 import { SectionHeader } from './SectionHeader';
 
@@ -49,7 +50,8 @@ export function PrincipalManager({
   const [name, setName] = useState('');
   const [message, setMessage] = useState('');
   const [textChanged, setTextChanged] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
+  const submitLock = useSingleFlight();
+  const isSaving = submitLock.isLocked;
   const [deleteConfirm, setDeleteConfirm] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -116,7 +118,7 @@ export function PrincipalManager({
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (fileInputRef.current) fileInputRef.current.value = '';
-    if (!file) return;
+    if (!file || submitLock.inFlightRef.current) return;
 
     setError(null);
     setPendingFile(file);
@@ -126,6 +128,7 @@ export function PrincipalManager({
   };
 
   const handleRemovePhoto = () => {
+    if (submitLock.inFlightRef.current) return;
     if (!deleteConfirm) {
       setDeleteConfirm(true);
       return;
@@ -137,52 +140,51 @@ export function PrincipalManager({
   };
 
   const handleSave = async () => {
-    if (!name.trim()) {
-      setError("Please enter the Principal's name.");
-      return;
-    }
-
-    setIsSaving(true);
-    setError(null);
-    setSuccessMessage(null);
-
-    let photoChanged = false;
-    try {
-      // 1. Photo: replace/clear based on fresh server state (never cached config ids).
-      //    The old photo stays linked until the new one is fully assigned.
-      let warnings: string[] = [];
-      if (pendingFile) {
-        ({ warnings } = await replaceSinglePhoto(pendingFile, configKey, `${title} photo`));
-        photoChanged = true;
-      } else if (removePhotoPending && currentConfigId) {
-        ({ warnings } = await clearSinglePhoto(configKey));
-        photoChanged = true;
+    await submitLock.runExclusive(async () => {
+      if (!name.trim()) {
+        setError("Please enter the Principal's name.");
+        return;
       }
-      warnings.forEach((w) => console.warn('Principal photo:', w));
 
-      // 2. Save text in SQLite content_records
-      const payloadString = JSON.stringify({ name: name.trim(), message: message.trim() });
-      await saveKeyedDescription(recordKey, payloadString);
+      setError(null);
+      setSuccessMessage(null);
 
-      setSuccessMessage(
-        warnings.length
-          ? `Principal details saved. Note: ${warnings.join(' ')}`
-          : 'Principal details saved to database & Cloudinary.',
-      );
-      setTimeout(() => setSuccessMessage(null), 4000);
-      await loadData();
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to save principal details';
-      if (photoChanged) {
-        // Photo step succeeded; sync photo state with the server but keep the typed text.
-        await refreshPhoto();
-        setError(`Photo saved, but principal details could not be saved: ${msg}`);
-      } else {
-        setError(msg);
+      let photoChanged = false;
+      try {
+        // 1. Photo: replace/clear based on fresh server state (never cached config ids).
+        //    The old photo stays linked until the new one is fully assigned.
+        let warnings: string[] = [];
+        if (pendingFile) {
+          ({ warnings } = await replaceSinglePhoto(pendingFile, configKey, `${title} photo`));
+          photoChanged = true;
+        } else if (removePhotoPending && currentConfigId) {
+          ({ warnings } = await clearSinglePhoto(configKey));
+          photoChanged = true;
+        }
+        warnings.forEach((w) => console.warn('Principal photo:', w));
+
+        // 2. Save text in SQLite content_records
+        const payloadString = JSON.stringify({ name: name.trim(), message: message.trim() });
+        await saveKeyedDescription(recordKey, payloadString, createIdempotencyKey());
+
+        setSuccessMessage(
+          warnings.length
+            ? `Principal details saved. Note: ${warnings.join(' ')}`
+            : 'Principal details saved to database & Cloudinary.',
+        );
+        setTimeout(() => setSuccessMessage(null), 4000);
+        await loadData();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Failed to save principal details';
+        if (photoChanged) {
+          // Photo step succeeded; sync photo state with the server so retry does not re-upload.
+          await refreshPhoto();
+          setError(`Photo saved, but principal details could not be saved: ${msg}`);
+        } else {
+          setError(msg);
+        }
       }
-    } finally {
-      setIsSaving(false);
-    }
+    });
   };
 
   const photoToShow = previewUrl || (removePhotoPending ? null : currentPhotoUrl);
@@ -209,7 +211,10 @@ export function PrincipalManager({
           <h3 className="font-serif text-xl font-bold text-school-navy">Photograph</h3>
           <button
             type="button"
-            onClick={() => fileInputRef.current?.click()}
+            onClick={() => {
+              if (submitLock.inFlightRef.current || loading) return;
+              fileInputRef.current?.click();
+            }}
             disabled={isSaving || loading}
             className="inline-flex items-center gap-2 rounded-lg bg-school-gold px-4 py-2.5 text-sm font-semibold text-school-navy transition-colors hover:bg-school-gold-hover disabled:opacity-50"
           >
@@ -262,8 +267,13 @@ export function PrincipalManager({
           </div>
         ) : (
           <div
-            className="rounded-xl border-2 border-dashed border-school-navy/20 py-14 text-center cursor-pointer hover:border-school-gold/40 transition-colors"
-            onClick={() => fileInputRef.current?.click()}
+            className={`rounded-xl border-2 border-dashed border-school-navy/20 py-14 text-center transition-colors ${
+              isSaving || loading ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:border-school-gold/40'
+            }`}
+            onClick={() => {
+              if (submitLock.inFlightRef.current || loading) return;
+              fileInputRef.current?.click();
+            }}
           >
             <Icon name="image" className="mx-auto mb-3 h-10 w-10 text-school-gold/40" />
             <p className="text-sm text-school-muted">No photo yet. Click to upload to Cloudinary.</p>

@@ -1,6 +1,15 @@
 import { useState, useEffect, useRef } from 'react';
 import { getToken } from '../../utils/storage';
-import { handleFileInput, type UploadedImage } from '../../utils/imageUpload';
+import {
+  fileToDataUrl,
+  validateImageFile,
+  type UploadedImage,
+} from '../../utils/imageUpload';
+import {
+  buildAdminJsonHeaders,
+  useSingleFlight,
+  useUploadOnceCache,
+} from '../../utils/submissionGuard';
 import { Icon } from '../Icon';
 import { mediaUrl, type MediaRef } from '../../utils/mediaUrl';
 import { SectionHeader } from './SectionHeader';
@@ -39,8 +48,11 @@ export function ImageGalleryManager() {
     media_id: null,
   });
 
-  const [isUploading, setIsUploading] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
+  const submitLock = useSingleFlight();
+  const actionLock = useSingleFlight();
+  const mediaCache = useUploadOnceCache();
+  const isUploading = mediaCache.isUploadingMedia;
+  const isSaving = submitLock.isLocked;
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const token = getToken();
@@ -54,7 +66,7 @@ export function ImageGalleryManager() {
     try {
       setLoading(true);
       const response = await fetch(`${API_BASE}/gallery`, {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${getToken()}` },
       });
       if (!response.ok) throw new Error('Failed to load gallery items');
       const data = await response.json();
@@ -67,36 +79,8 @@ export function ImageGalleryManager() {
     }
   };
 
-  const handleImageUpload = async (file: File): Promise<string | null> => {
-    try {
-      setIsUploading(true);
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('alt_text', formState.title.trim() || 'Cultural fest image');
-
-      const response = await fetch('/api/media/upload', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: formData,
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error((errorData as any).detail || 'Upload failed');
-      }
-
-      const data = await response.json();
-      return data.id;
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Upload failed';
-      setError(message);
-      return null;
-    } finally {
-      setIsUploading(false);
-    }
-  };
-
   const handleStartCreate = () => {
+    mediaCache.resetAll();
     setEditingId(null);
     setFormState({
       title: '',
@@ -109,6 +93,7 @@ export function ImageGalleryManager() {
   };
 
   const handleStartEdit = (item: GalleryItem) => {
+    mediaCache.resetAll();
     setEditingId(item.id);
     setFormState({
       title: item.title,
@@ -123,6 +108,8 @@ export function ImageGalleryManager() {
   };
 
   const handleCancelForm = () => {
+    if (submitLock.inFlightRef.current || mediaCache.uploadingFileRef.current) return;
+    mediaCache.resetAll();
     setIsFormOpen(false);
     setEditingId(null);
     setFormState({
@@ -135,133 +122,148 @@ export function ImageGalleryManager() {
   };
 
   const handleSave = async () => {
-    if (!formState.title.trim()) {
-      setError('Image title is required');
-      return;
-    }
-
-    try {
-      setIsSaving(true);
-      setError(null);
-      let mediaId = formState.media_id;
-
-      if (formState.imageFile) {
-        const uploadedId = await handleImageUpload(formState.imageFile);
-        if (!uploadedId) return;
-        mediaId = uploadedId;
+    await submitLock.runExclusive(async () => {
+      if (!formState.title.trim()) {
+        setError('Image title is required');
+        return;
       }
 
-      const payload = {
-        title: formState.title.trim(),
-        description: formState.description.trim(),
-        is_active: formState.is_active,
-        media_id: mediaId,
-      };
+      try {
+        setError(null);
+        let mediaId = formState.media_id;
 
-      const url = editingId ? `${API_BASE}/gallery/${editingId}` : `${API_BASE}/gallery`;
-      const method = editingId ? 'PATCH' : 'POST';
+        if (formState.imageFile) {
+          mediaId = await mediaCache.uploadOnce(
+            formState.imageFile,
+            formState.title.trim() || 'Cultural fest image',
+          );
+        }
 
-      const response = await fetch(url, {
-        method,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(payload),
-      });
+        const payload = {
+          title: formState.title.trim(),
+          description: formState.description.trim(),
+          is_active: formState.is_active,
+          media_id: mediaId,
+        };
 
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error((errorData as any).detail || 'Save failed');
+        const url = editingId ? `${API_BASE}/gallery/${editingId}` : `${API_BASE}/gallery`;
+        const method = editingId ? 'PATCH' : 'POST';
+
+        const response = await fetch(url, {
+          method,
+          headers: buildAdminJsonHeaders(getToken(), mediaCache.getSaveKey()),
+          body: JSON.stringify(payload),
+        });
+
+        if (!response.ok) {
+          const errorData = await response.json().catch(() => ({}));
+          throw new Error((errorData as any).detail || 'Save failed');
+        }
+
+        const wasEditing = Boolean(editingId);
+        mediaCache.resetAll();
+        await loadGalleryItems();
+        setIsFormOpen(false);
+        setEditingId(null);
+        setFormState({
+          title: '',
+          description: '',
+          is_active: true,
+          media_id: null,
+        });
+        if (fileInputRef.current) fileInputRef.current.value = '';
+        setSuccessMessage(wasEditing ? 'Image details updated successfully.' : 'New image saved successfully.');
+        setTimeout(() => setSuccessMessage(null), 3500);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Save failed');
       }
-
-      await loadGalleryItems();
-      handleCancelForm();
-      setSuccessMessage(editingId ? 'Image details updated successfully.' : 'New image saved successfully.');
-      setTimeout(() => setSuccessMessage(null), 3500);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Save failed');
-    } finally {
-      setIsSaving(false);
-    }
+    });
   };
 
   const handleToggleActive = async (item: GalleryItem) => {
-    try {
-      setError(null);
-      const response = await fetch(`${API_BASE}/gallery/${item.id}`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ is_active: !item.is_active }),
-      });
+    await actionLock.runExclusive(async () => {
+      try {
+        setError(null);
+        const response = await fetch(`${API_BASE}/gallery/${item.id}`, {
+          method: 'PATCH',
+          headers: buildAdminJsonHeaders(token),
+          body: JSON.stringify({ is_active: !item.is_active }),
+        });
 
-      if (!response.ok) throw new Error('Failed to update status');
+        if (!response.ok) throw new Error('Failed to update status');
 
-      setItems((prev) =>
-        prev.map((i) => (i.id === item.id ? { ...i, is_active: !item.is_active } : i))
-      );
-      setSuccessMessage(`Image "${item.title}" ${!item.is_active ? 'activated' : 'deactivated'}.`);
-      setTimeout(() => setSuccessMessage(null), 3000);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update status');
-    }
+        setItems((prev) =>
+          prev.map((i) => (i.id === item.id ? { ...i, is_active: !item.is_active } : i))
+        );
+        setSuccessMessage(`Image "${item.title}" ${!item.is_active ? 'activated' : 'deactivated'}.`);
+        setTimeout(() => setSuccessMessage(null), 3000);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to update status');
+      }
+    });
   };
 
   const handleDelete = async (item: GalleryItem) => {
-    if (!window.confirm(`Are you sure you want to delete "${item.title}"?`)) {
-      return;
-    }
-
-    try {
-      setError(null);
-      const response = await fetch(`${API_BASE}/gallery/${item.id}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-
-      if (!response.ok) throw new Error('Delete failed');
-
-      await loadGalleryItems();
-      if (editingId === item.id) {
-        handleCancelForm();
+    await actionLock.runExclusive(async () => {
+      if (!window.confirm(`Are you sure you want to delete "${item.title}"?`)) {
+        return;
       }
-      setSuccessMessage('Cultural fest image deleted successfully.');
-      setTimeout(() => setSuccessMessage(null), 3000);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Delete failed');
-    }
+
+      try {
+        setError(null);
+        const response = await fetch(`${API_BASE}/gallery/${item.id}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${getToken()}` },
+        });
+
+        if (!response.ok) throw new Error('Delete failed');
+
+        await loadGalleryItems();
+        if (editingId === item.id) {
+          mediaCache.resetAll();
+          setIsFormOpen(false);
+          setEditingId(null);
+          setFormState({
+            title: '',
+            description: '',
+            is_active: true,
+            media_id: null,
+          });
+        }
+        setSuccessMessage('Cultural fest image deleted successfully.');
+        setTimeout(() => setSuccessMessage(null), 3000);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Delete failed');
+      }
+    });
   };
 
   const handleMoveOrder = async (index: number, direction: 'up' | 'down') => {
-    const targetIndex = direction === 'up' ? index - 1 : index + 1;
-    if (targetIndex < 0 || targetIndex >= items.length) return;
+    await actionLock.runExclusive(async () => {
+      const targetIndex = direction === 'up' ? index - 1 : index + 1;
+      if (targetIndex < 0 || targetIndex >= items.length) return;
 
-    const newItems = [...items];
-    const [moved] = newItems.splice(index, 1);
-    newItems.splice(targetIndex, 0, moved);
+      const newItems = [...items];
+      const [moved] = newItems.splice(index, 1);
+      newItems.splice(targetIndex, 0, moved);
 
-    setItems(newItems);
+      setItems(newItems);
 
-    try {
-      const response = await fetch(`${API_BASE}/gallery/reorder`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ ids: newItems.map((i) => i.id) }),
-      });
+      try {
+        const response = await fetch(`${API_BASE}/gallery/reorder`, {
+          method: 'POST',
+          headers: buildAdminJsonHeaders(getToken()),
+          body: JSON.stringify({ ids: newItems.map((i) => i.id) }),
+        });
 
-      if (!response.ok) throw new Error('Failed to reorder images');
-      const updated = await response.json();
-      setItems(updated);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to reorder images');
-      await loadGalleryItems();
-    }
+        if (!response.ok) throw new Error('Failed to reorder images');
+        const updated = await response.json();
+        setItems(updated);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to reorder images');
+        await loadGalleryItems();
+      }
+    });
   };
 
   if (loading && items.length === 0) {
@@ -298,7 +300,13 @@ export function ImageGalleryManager() {
           Add Image
         </button>
       ) : (
-        <div className="mb-6 rounded-2xl border border-school-navy/10 bg-white p-6 space-y-4 shadow-sm">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleSave();
+          }}
+          className="mb-6 rounded-2xl border border-school-navy/10 bg-white p-6 space-y-4 shadow-sm"
+        >
           <div className="flex items-center justify-between pb-2 border-b border-school-navy/10">
             <h3 className="font-serif text-xl font-bold text-school-navy">
               {editingId ? 'Edit Cultural Fest Image' : 'New Cultural Fest Image'}
@@ -306,7 +314,8 @@ export function ImageGalleryManager() {
             <button
               type="button"
               onClick={handleCancelForm}
-              className="text-sm text-school-muted hover:text-school-navy"
+              disabled={isSaving || isUploading}
+              className="text-sm text-school-muted hover:text-school-navy disabled:opacity-50"
             >
               Close
             </button>
@@ -319,9 +328,13 @@ export function ImageGalleryManager() {
             <input
               type="text"
               value={formState.title}
-              onChange={(e) => setFormState({ ...formState, title: e.target.value })}
+              disabled={isSaving || isUploading}
+              onChange={(e) => {
+                mediaCache.resetSaveKey();
+                setFormState({ ...formState, title: e.target.value });
+              }}
               placeholder="e.g. Science Exhibition, Annual Sports Meet, Art Display"
-              className="w-full rounded-lg border border-school-navy/15 px-3 py-2 text-school-navy focus:border-school-gold focus:outline-none"
+              className="w-full rounded-lg border border-school-navy/15 px-3 py-2 text-school-navy focus:border-school-gold focus:outline-none disabled:opacity-50"
             />
           </div>
 
@@ -331,10 +344,14 @@ export function ImageGalleryManager() {
             </label>
             <textarea
               value={formState.description}
-              onChange={(e) => setFormState({ ...formState, description: e.target.value })}
+              disabled={isSaving || isUploading}
+              onChange={(e) => {
+                mediaCache.resetSaveKey();
+                setFormState({ ...formState, description: e.target.value });
+              }}
               rows={3}
               placeholder="Brief description of the event or campus highlight..."
-              className="w-full rounded-lg border border-school-navy/15 px-3 py-2 text-school-navy focus:border-school-gold focus:outline-none"
+              className="w-full rounded-lg border border-school-navy/15 px-3 py-2 text-school-navy focus:border-school-gold focus:outline-none disabled:opacity-50"
             />
           </div>
 
@@ -344,8 +361,11 @@ export function ImageGalleryManager() {
             </label>
             <button
               type="button"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={isUploading}
+              onClick={() => {
+                if (submitLock.inFlightRef.current || mediaCache.uploadingFileRef.current) return;
+                fileInputRef.current?.click();
+              }}
+              disabled={isUploading || isSaving}
               className="rounded-lg bg-school-gold px-3 py-2 text-sm font-semibold text-school-navy hover:bg-school-gold-hover disabled:opacity-50 transition-colors"
             >
               <Icon
@@ -362,18 +382,25 @@ export function ImageGalleryManager() {
               ref={fileInputRef}
               type="file"
               accept=".jpg,.jpeg,.png,.webp"
+              disabled={isUploading || isSaving}
               onChange={async (e) => {
                 const file = e.target.files?.[0];
-                if (file) {
-                  const result = await handleFileInput(e);
-                  if ('dataUrl' in result) {
-                    setFormState({
-                      ...formState,
-                      imageFile: file,
-                      imagePreviewUrl: (result as UploadedImage).dataUrl,
-                    });
-                  }
+                if (fileInputRef.current) fileInputRef.current.value = '';
+                if (!file || submitLock.inFlightRef.current || mediaCache.uploadingFileRef.current) return;
+                const validationErr = validateImageFile(file);
+                if (validationErr) {
+                  setError(validationErr.message);
+                  return;
                 }
+                const result = await fileToDataUrl(file);
+                setError(null);
+                mediaCache.invalidateFile();
+                mediaCache.resetSaveKey();
+                setFormState((prev) => ({
+                  ...prev,
+                  imageFile: file,
+                  imagePreviewUrl: (result as UploadedImage).dataUrl,
+                }));
               }}
               className="hidden"
             />
@@ -393,7 +420,11 @@ export function ImageGalleryManager() {
               <input
                 type="checkbox"
                 checked={formState.is_active}
-                onChange={(e) => setFormState({ ...formState, is_active: e.target.checked })}
+                disabled={isSaving || isUploading}
+                onChange={(e) => {
+                  mediaCache.resetSaveKey();
+                  setFormState({ ...formState, is_active: e.target.checked });
+                }}
                 className="h-4 w-4 rounded border-school-navy/20 text-school-gold focus:ring-school-gold"
               />
               Visible on Public Home Page (Active)
@@ -402,22 +433,25 @@ export function ImageGalleryManager() {
 
           <div className="flex gap-3 pt-2">
             <button
-              type="button"
-              onClick={handleSave}
+              type="submit"
               disabled={isSaving || isUploading}
-              className="flex-1 rounded-lg bg-school-gold px-4 py-2.5 text-sm font-semibold text-school-navy hover:bg-school-gold-hover disabled:opacity-50 transition-colors"
+              className="flex-1 inline-flex items-center justify-center gap-2 rounded-lg bg-school-gold px-4 py-2.5 text-sm font-semibold text-school-navy hover:bg-school-gold-hover disabled:opacity-50 transition-colors"
             >
-              {isSaving ? 'Saving...' : editingId ? 'Update Image' : 'Save Image'}
+              {(isSaving || isUploading) && (
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-school-navy/30 border-t-school-navy" />
+              )}
+              {isUploading ? 'Uploading...' : isSaving ? 'Saving...' : editingId ? 'Update Image' : 'Save Image'}
             </button>
             <button
               type="button"
               onClick={handleCancelForm}
-              className="flex-1 rounded-lg border border-school-navy/15 px-4 py-2.5 text-sm font-semibold text-school-navy hover:bg-school-cream transition-colors"
+              disabled={isSaving || isUploading}
+              className="flex-1 rounded-lg border border-school-navy/15 px-4 py-2.5 text-sm font-semibold text-school-navy hover:bg-school-cream disabled:opacity-50 transition-colors"
             >
               Cancel
             </button>
           </div>
-        </div>
+        </form>
       )}
 
       {items.length > 0 ? (

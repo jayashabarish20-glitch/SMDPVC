@@ -12,6 +12,7 @@ export interface UploadedMedia {
 export async function uploadImage(
   file: File,
   altText: string = "",
+  idempotencyKey?: string,
 ): Promise<UploadedMedia> {
   const token = getToken();
   if (!token) {
@@ -22,12 +23,17 @@ export async function uploadImage(
   formData.append("file", file);
   formData.append("alt_text", altText);
 
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${token}`,
+  };
+  if (idempotencyKey) {
+    headers["X-Idempotency-Key"] = idempotencyKey;
+  }
+
   try {
     const response = await fetch(`${API_BASE}/media/upload`, {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
+      headers,
       body: formData,
     });
 

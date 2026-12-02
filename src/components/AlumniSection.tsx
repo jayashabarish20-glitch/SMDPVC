@@ -8,17 +8,17 @@ export function AlumniSection() {
 
   if (loading) {
     return (
-      <section className="py-24 bg-white">
-        <div className="text-center py-12 text-school-muted">Loading alumni...</div>
+      <section className="py-8 sm:py-16 lg:py-24 bg-white">
+        <div className="text-center py-8 sm:py-12 text-school-muted">Loading alumni...</div>
       </section>
     );
   }
 
   if (error || alumni.length === 0) {
     return (
-      <section className="py-24 bg-white">
+      <section className="py-8 sm:py-16 lg:py-24 bg-white">
         <div className="text-center text-school-muted">
-          <p className="text-lg">No alumni records available yet.</p>
+          <p className="text-base sm:text-lg">No alumni records available yet.</p>
         </div>
       </section>
     );
@@ -29,13 +29,13 @@ export function AlumniSection() {
   const goPrev = () => setCurrentIndex((i) => (i - 1 + alumni.length) % alumni.length);
 
   return (
-    <section className="py-24 bg-school-cream">
-      <div className="mx-auto max-w-5xl px-6 lg:px-16">
-        <h2 className="font-serif text-3xl font-bold text-school-navy mb-12 text-center">Our Alumni</h2>
+    <section className="py-6 sm:py-16 lg:py-24 bg-school-cream rounded-2xl">
+      <div className="mx-auto max-w-5xl px-3 sm:px-6 lg:px-16">
+        <h2 className="font-serif text-2xl sm:text-3xl font-bold text-school-navy mb-6 sm:mb-12 text-center">Our Alumni</h2>
 
         <div className="grid gap-6 md:gap-8 lg:grid-cols-2 items-center">
           {/* Photo */}
-          <div className="relative aspect-[4/3] rounded-2xl overflow-hidden bg-gradient-to-br from-school-navy/10 to-school-navy/5">
+          <div className="relative aspect-[4/3] w-full min-w-0 rounded-2xl overflow-hidden bg-gradient-to-br from-school-navy/10 to-school-navy/5">
             {currentAlumni.media?.imageUrl ? (
               <img
                 src={currentAlumni.media.imageUrl}
@@ -50,11 +50,11 @@ export function AlumniSection() {
           </div>
 
           {/* Content and Navigation */}
-          <div className="space-y-6">
+          <div className="min-w-0 space-y-6">
             <div className="min-w-0">
-              <h3 className="font-serif text-3xl font-bold text-school-navy break-words">{currentAlumni.name}</h3>
+              <h3 className="font-serif text-2xl sm:text-3xl font-bold text-school-navy break-words [overflow-wrap:anywhere]">{currentAlumni.name}</h3>
               <p className="mt-2 text-sm font-semibold text-school-gold">Class {currentAlumni.batch_year}</p>
-              <p className="mt-4 text-base leading-relaxed text-school-muted break-words">{currentAlumni.description}</p>
+              <p className="mt-4 text-sm sm:text-base leading-relaxed text-school-muted break-words [overflow-wrap:anywhere]">{currentAlumni.description}</p>
             </div>
 
             {/* Navigation */}

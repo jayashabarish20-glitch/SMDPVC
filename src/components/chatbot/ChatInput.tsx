@@ -9,9 +9,10 @@ interface ChatInputProps {
   placeholder: string;
   sendLabel: string;
   inputRef: RefObject<HTMLTextAreaElement | null>;
+  onFocus?: () => void;
 }
 
-export function ChatInput({ onSend, disabled, placeholder, sendLabel, inputRef }: ChatInputProps) {
+export function ChatInput({ onSend, disabled, placeholder, sendLabel, inputRef, onFocus }: ChatInputProps) {
   const [value, setValue] = useState('');
   const trimmed = value.trim();
 
@@ -23,12 +24,13 @@ export function ChatInput({ onSend, disabled, placeholder, sendLabel, inputRef }
   };
 
   return (
-    <form onSubmit={submit} className="flex items-end gap-2 border-t border-school-navy/10 bg-white p-3">
-      <div className="flex-1">
+    <form onSubmit={submit} className="flex shrink-0 items-end gap-2 border-t border-school-navy/10 bg-white p-2.5 sm:p-3">
+      <div className="min-w-0 flex-1">
         <textarea
           ref={inputRef}
           value={value}
           onChange={(e) => setValue(e.target.value.slice(0, MAX_MESSAGE_CHARS))}
+          onFocus={onFocus}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) submit(e);
           }}
@@ -36,7 +38,7 @@ export function ChatInput({ onSend, disabled, placeholder, sendLabel, inputRef }
           maxLength={MAX_MESSAGE_CHARS}
           placeholder={placeholder}
           aria-label={placeholder}
-          className="max-h-28 min-h-[2.75rem] w-full resize-none rounded-xl border border-school-navy/15 bg-school-cream px-3 py-2.5 text-sm text-school-navy placeholder:text-school-muted/70 focus:border-school-gold focus:outline-none focus:ring-2 focus:ring-school-gold/20"
+          className="block max-h-28 min-h-11 w-full resize-none rounded-xl border border-school-navy/15 bg-school-cream px-3 py-2.5 text-base leading-5 text-school-navy placeholder:text-school-muted/70 focus:border-school-gold focus:outline-none focus:ring-2 focus:ring-school-gold/25 focus-visible:outline-none sm:text-sm"
         />
         {value.length > MAX_MESSAGE_CHARS * 0.8 && (
           <p className="mt-1 text-right text-[11px] text-school-muted">

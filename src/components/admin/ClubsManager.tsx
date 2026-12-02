@@ -1,6 +1,15 @@
 import { useState, useEffect, useRef } from 'react';
 import { getToken } from '../../utils/storage';
-import { handleFileInput, type UploadedImage } from '../../utils/imageUpload';
+import {
+  fileToDataUrl,
+  validateImageFile,
+  type UploadedImage,
+} from '../../utils/imageUpload';
+import {
+  buildAdminJsonHeaders,
+  useSingleFlight,
+  useUploadOnceCache,
+} from '../../utils/submissionGuard';
 import { Icon } from '../Icon';
 import { mediaUrl, type MediaRef } from '../../utils/mediaUrl';
 import { SectionHeader } from './SectionHeader';
@@ -35,11 +44,14 @@ export function ClubsManager() {
     is_active: true,
     media_id: null,
   });
-  const [isUploading, setIsUploading] = useState(false);
+  const submitLock = useSingleFlight();
+  const actionLock = useSingleFlight();
+  const mediaCache = useUploadOnceCache();
+  const isUploading = mediaCache.isUploadingMedia;
+  const isSaving = submitLock.isLocked;
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const token = getToken();
   const API_BASE = '/api/admin';
 
   useEffect(() => {
@@ -50,7 +62,7 @@ export function ClubsManager() {
     try {
       setLoading(true);
       const response = await fetch(`${API_BASE}/clubs`, {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${getToken()}` },
       });
       if (!response.ok) throw new Error('Failed to load clubs');
       const data = await response.json();
@@ -63,106 +75,81 @@ export function ClubsManager() {
     }
   };
 
-  const handleImageUpload = async (file: File): Promise<string | null> => {
-    try {
-      setIsUploading(true);
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('alt_text', 'Club photo');
-
-      const response = await fetch('/api/media/upload', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: formData,
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error((errorData as any).detail || 'Upload failed');
-      }
-
-      const data = await response.json();
-      return data.id;
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Upload failed';
-      setError(message);
-      return null;
-    } finally {
-      setIsUploading(false);
-    }
-  };
-
   const handleSave = async (data: ClubFormData, clubId?: string) => {
-    if (!data.name.trim()) {
-      setError('Club name is required');
-      return;
-    }
-
-    try {
-      setError(null);
-      let mediaId = data.media_id;
-
-      if (data.imageFile) {
-        const uploadedId = await handleImageUpload(data.imageFile);
-        if (!uploadedId) return;
-        mediaId = uploadedId;
+    await submitLock.runExclusive(async () => {
+      if (!data.name.trim()) {
+        setError('Club name is required');
+        return;
       }
 
-      const payload = {
-        name: data.name,
-        description: data.description,
-        is_active: data.is_active,
-        media_id: mediaId,
-      };
+      try {
+        setError(null);
+        let mediaId = data.media_id;
 
-      const url = clubId ? `${API_BASE}/clubs/${clubId}` : `${API_BASE}/clubs`;
-      const method = clubId ? 'PATCH' : 'POST';
+        if (data.imageFile) {
+          mediaId = await mediaCache.uploadOnce(
+            data.imageFile,
+            data.name.trim() || 'Club photo',
+          );
+        }
 
-      const response = await fetch(url, {
-        method,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(payload),
-      });
+        const payload = {
+          name: data.name,
+          description: data.description,
+          is_active: data.is_active,
+          media_id: mediaId,
+        };
 
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error((errorData as any).detail || 'Save failed');
+        const url = clubId ? `${API_BASE}/clubs/${clubId}` : `${API_BASE}/clubs`;
+        const method = clubId ? 'PATCH' : 'POST';
+
+        const response = await fetch(url, {
+          method,
+          headers: buildAdminJsonHeaders(getToken(), mediaCache.getSaveKey()),
+          body: JSON.stringify(payload),
+        });
+
+        if (!response.ok) {
+          const errorData = await response.json().catch(() => ({}));
+          throw new Error((errorData as any).detail || 'Save failed');
+        }
+
+        mediaCache.resetAll();
+        await loadClubs();
+        setCreateForm({
+          name: '',
+          description: '',
+          is_active: true,
+          media_id: null,
+        });
+        if (fileInputRef.current) fileInputRef.current.value = '';
+        setCreating(false);
+        setSuccessMessage('Club details saved successfully.');
+        setTimeout(() => setSuccessMessage(null), 3000);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Save failed');
       }
-
-      await loadClubs();
-      setCreateForm({
-        name: '',
-        description: '',
-        is_active: true,
-        media_id: null,
-      });
-      setCreating(false);
-      setSuccessMessage('Club details saved successfully.');
-      setTimeout(() => setSuccessMessage(null), 3000);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Save failed');
-    }
+    });
   };
 
   const handleDelete = async (clubId: string) => {
-    try {
-      setError(null);
-      const response = await fetch(`${API_BASE}/clubs/${clubId}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
-      });
+    await actionLock.runExclusive(async () => {
+      try {
+        setError(null);
+        const response = await fetch(`${API_BASE}/clubs/${clubId}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${getToken()}` },
+        });
 
-      if (!response.ok) throw new Error('Delete failed');
+        if (!response.ok) throw new Error('Delete failed');
 
-      await loadClubs();
-      setSuccessMessage('Club deleted successfully.');
-      setTimeout(() => setSuccessMessage(null), 3000);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Delete failed');
-    }
+        await loadClubs();
+        setSuccessMessage('Club deleted successfully.');
+        setTimeout(() => setSuccessMessage(null), 3000);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Delete failed');
+      }
+    });
   };
 
 
@@ -190,14 +177,24 @@ export function ClubsManager() {
 
       {!creating ? (
         <button
-          onClick={() => setCreating(true)}
+          type="button"
+          onClick={() => {
+            mediaCache.resetAll();
+            setCreating(true);
+          }}
           className="mb-6 rounded-lg bg-school-gold px-4 py-2.5 text-sm font-semibold text-school-navy hover:bg-school-gold-hover"
         >
           <Icon name="plus" className="inline h-4 w-4 mr-2" />
           Add Club
         </button>
       ) : (
-        <div className="mb-6 rounded-2xl border border-school-navy/10 bg-white p-6 space-y-4">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleSave(createForm);
+          }}
+          className="mb-6 rounded-2xl border border-school-navy/10 bg-white p-6 space-y-4"
+        >
           <h3 className="font-serif text-xl font-bold text-school-navy">New Club</h3>
 
           <div>
@@ -205,8 +202,12 @@ export function ClubsManager() {
             <input
               type="text"
               value={createForm.name}
-              onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })}
-              className="w-full rounded-lg border border-school-navy/15 px-3 py-2 text-school-navy focus:border-school-gold focus:outline-none"
+              disabled={isSaving || isUploading}
+              onChange={(e) => {
+                mediaCache.resetSaveKey();
+                setCreateForm({ ...createForm, name: e.target.value });
+              }}
+              className="w-full rounded-lg border border-school-navy/15 px-3 py-2 text-school-navy focus:border-school-gold focus:outline-none disabled:opacity-50"
             />
           </div>
 
@@ -214,16 +215,24 @@ export function ClubsManager() {
             <label className="block text-sm font-semibold text-school-navy mb-1">Description</label>
             <textarea
               value={createForm.description}
-              onChange={(e) => setCreateForm({ ...createForm, description: e.target.value })}
+              disabled={isSaving || isUploading}
+              onChange={(e) => {
+                mediaCache.resetSaveKey();
+                setCreateForm({ ...createForm, description: e.target.value });
+              }}
               rows={3}
-              className="w-full rounded-lg border border-school-navy/15 px-3 py-2 text-school-navy focus:border-school-gold focus:outline-none"
+              className="w-full rounded-lg border border-school-navy/15 px-3 py-2 text-school-navy focus:border-school-gold focus:outline-none disabled:opacity-50"
             />
           </div>
 
           <div>
             <button
-              onClick={() => fileInputRef.current?.click()}
-              disabled={isUploading}
+              type="button"
+              onClick={() => {
+                if (submitLock.inFlightRef.current || mediaCache.uploadingFileRef.current) return;
+                fileInputRef.current?.click();
+              }}
+              disabled={isUploading || isSaving}
               className="rounded-lg bg-school-gold px-3 py-2 text-sm font-semibold text-school-navy hover:bg-school-gold-hover disabled:opacity-50"
             >
               <Icon name={createForm.imageFile ? 'upload' : 'image'} className="inline h-4 w-4 mr-2" />
@@ -233,18 +242,25 @@ export function ClubsManager() {
               ref={fileInputRef}
               type="file"
               accept=".jpg,.jpeg,.png,.webp"
+              disabled={isUploading || isSaving}
               onChange={async (e) => {
                 const file = e.target.files?.[0];
-                if (file) {
-                  const result = await handleFileInput(e);
-                  if ('dataUrl' in result) {
-                    setCreateForm({
-                      ...createForm,
-                      imageFile: file,
-                      imagePreviewUrl: (result as UploadedImage).dataUrl,
-                    });
-                  }
+                if (fileInputRef.current) fileInputRef.current.value = '';
+                if (!file || submitLock.inFlightRef.current || mediaCache.uploadingFileRef.current) return;
+                const validationErr = validateImageFile(file);
+                if (validationErr) {
+                  setError(validationErr.message);
+                  return;
                 }
+                const result = await fileToDataUrl(file);
+                setError(null);
+                mediaCache.invalidateFile();
+                mediaCache.resetSaveKey();
+                setCreateForm((prev) => ({
+                  ...prev,
+                  imageFile: file,
+                  imagePreviewUrl: (result as UploadedImage).dataUrl,
+                }));
               }}
               className="hidden"
             />
@@ -257,13 +273,21 @@ export function ClubsManager() {
 
           <div className="flex gap-2">
             <button
-              onClick={() => handleSave(createForm)}
-              className="flex-1 rounded-lg bg-school-gold px-4 py-2.5 text-sm font-semibold text-school-navy hover:bg-school-gold-hover"
+              type="submit"
+              disabled={isSaving || isUploading}
+              className="flex-1 inline-flex items-center justify-center gap-2 rounded-lg bg-school-gold px-4 py-2.5 text-sm font-semibold text-school-navy hover:bg-school-gold-hover disabled:opacity-50"
             >
-              Save Club
+              {(isSaving || isUploading) && (
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-school-navy/30 border-t-school-navy" />
+              )}
+              {isUploading ? 'Uploading...' : isSaving ? 'Saving...' : 'Save Club'}
             </button>
             <button
+              type="button"
+              disabled={isSaving || isUploading}
               onClick={() => {
+                if (submitLock.inFlightRef.current || mediaCache.uploadingFileRef.current) return;
+                mediaCache.resetAll();
                 setCreating(false);
                 setCreateForm({
                   name: '',
@@ -271,13 +295,14 @@ export function ClubsManager() {
                   is_active: true,
                   media_id: null,
                 });
+                if (fileInputRef.current) fileInputRef.current.value = '';
               }}
-              className="flex-1 rounded-lg border border-school-navy/15 px-4 py-2.5 text-sm font-semibold text-school-navy hover:bg-school-cream"
+              className="flex-1 rounded-lg border border-school-navy/15 px-4 py-2.5 text-sm font-semibold text-school-navy hover:bg-school-cream disabled:opacity-50"
             >
               Cancel
             </button>
           </div>
-        </div>
+        </form>
       )}
 
       {clubs.length > 0 && (

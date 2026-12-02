@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { leadershipApi, type LeadershipProfile } from '../../services/leadershipApi';
 import { photoAdminApi } from '../../services/photoAdminApi';
+import {
+  createIdempotencyKey,
+  useSingleFlight,
+  useUploadOnceCache,
+} from '../../utils/submissionGuard';
 import { SectionHeader } from './SectionHeader';
 import { Icon } from '../Icon';
 import type { PhotoMetadata } from '../../data/photoService';
@@ -25,7 +30,13 @@ interface ProfileCardProps {
   title: string;
   currentPhoto: PhotoMetadata | null;
   savedText: ProfileFormState;
-  onSave: (key: string, text: ProfileFormState, photo?: File | null, displayOrder?: number) => Promise<void>;
+  onSave: (
+    key: string,
+    text: ProfileFormState,
+    resolvedMediaId: string | null | undefined,
+    displayOrder?: number,
+    idempotencyKey?: string,
+  ) => Promise<void>;
   onDelete?: (key: string) => Promise<void>;
   displayOrder: number;
 }
@@ -36,10 +47,13 @@ function ProfileCard({ profileKey, title, currentPhoto, savedText, onSave, onDel
   const [pendingPhoto, setPendingPhoto] = useState<File | null | undefined>(undefined);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const [isUploading, setIsUploading] = useState(false);
+  const saveLock = useSingleFlight();
+  const deleteLock = useSingleFlight();
+  const mediaCache = useUploadOnceCache();
+  const isUploading = saveLock.isLocked || mediaCache.isUploadingMedia;
+  const isDeleting = deleteLock.isLocked;
   const [saved, setSaved] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false);
 
   useEffect(() => {
     return () => {
@@ -48,32 +62,38 @@ function ProfileCard({ profileKey, title, currentPhoto, savedText, onSave, onDel
   }, [previewUrl]);
 
   const handleField = (field: keyof ProfileFormState, value: string) => {
+    mediaCache.resetSaveKey();
     setForm((prev) => ({ ...prev, [field]: value }));
     setSaved(false);
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    setUploadError(null);
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (fileInputRef.current) fileInputRef.current.value = '';
+    if (!file || saveLock.inFlightRef.current || deleteLock.inFlightRef.current) return;
 
+    setUploadError(null);
     const validationError = validateImageFile(file);
     if (validationError) {
       setUploadError(validationError.message);
     } else {
+      mediaCache.invalidateFile();
+      mediaCache.resetSaveKey();
       setPendingPhoto(file);
       setPreviewUrl(URL.createObjectURL(file));
       setDeleteConfirm(false);
       setSaved(false);
     }
-    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   const handleRemovePhoto = () => {
+    if (saveLock.inFlightRef.current || deleteLock.inFlightRef.current) return;
     if (!deleteConfirm) {
       setDeleteConfirm(true);
       return;
     }
+    mediaCache.invalidateFile();
+    mediaCache.resetSaveKey();
     setPendingPhoto(null);
     setPreviewUrl(null);
     setDeleteConfirm(false);
@@ -81,36 +101,52 @@ function ProfileCard({ profileKey, title, currentPhoto, savedText, onSave, onDel
   };
 
   const handleSave = async () => {
-    setIsUploading(true);
-    setUploadError(null);
-    try {
-      await onSave(profileKey, form, pendingPhoto, displayOrder);
-      setSaved(true);
-      setPendingPhoto(undefined);
-      setPreviewUrl(null);
-    } catch (error) {
-      setUploadError(
-        error instanceof Error ? error.message : 'Failed to save profile.',
-      );
-    } finally {
-      setIsUploading(false);
-    }
+    await saveLock.runExclusive(async () => {
+      setUploadError(null);
+      try {
+        let resolvedMediaId: string | null | undefined = undefined;
+        if (pendingPhoto instanceof File) {
+          resolvedMediaId = await mediaCache.uploadOnce(
+            pendingPhoto,
+            `${form.name} profile`,
+            async (file, alt, key) => (await photoAdminApi.uploadPhoto(file, alt, key)).id,
+          );
+        } else if (pendingPhoto === null) {
+          resolvedMediaId = null;
+        }
+        await onSave(
+          profileKey,
+          form,
+          resolvedMediaId,
+          displayOrder,
+          mediaCache.getSaveKey(),
+        );
+        mediaCache.resetAll();
+        setSaved(true);
+        setPendingPhoto(undefined);
+        setPreviewUrl(null);
+      } catch (error) {
+        setUploadError(
+          error instanceof Error ? error.message : 'Failed to save profile.',
+        );
+      }
+    });
   };
 
   const handleDelete = async () => {
-    if (!deleteConfirm || !onDelete) return;
-    setIsDeleting(true);
-    setUploadError(null);
-    try {
-      await onDelete(profileKey);
-    } catch (error) {
-      setUploadError(
-        error instanceof Error ? error.message : 'Failed to delete profile.',
-      );
-    } finally {
-      setIsDeleting(false);
-      setDeleteConfirm(false);
-    }
+    if (!deleteConfirm || !onDelete || saveLock.inFlightRef.current) return;
+    await deleteLock.runExclusive(async () => {
+      setUploadError(null);
+      try {
+        await onDelete(profileKey);
+      } catch (error) {
+        setUploadError(
+          error instanceof Error ? error.message : 'Failed to delete profile.',
+        );
+      } finally {
+        setDeleteConfirm(false);
+      }
+    });
   };
 
   const photoToShow =
@@ -154,8 +190,13 @@ function ProfileCard({ profileKey, title, currentPhoto, savedText, onSave, onDel
 
           {/* Photo preview */}
           <div
-            className="relative aspect-[4/3] overflow-hidden rounded-xl border-2 border-dashed border-school-navy/20 bg-gradient-to-br from-school-navy via-school-navy-light to-school-deep cursor-pointer hover:border-school-gold/40 transition-colors group"
-            onClick={() => fileInputRef.current?.click()}
+            className={`relative aspect-[4/3] overflow-hidden rounded-xl border-2 border-dashed border-school-navy/20 bg-gradient-to-br from-school-navy via-school-navy-light to-school-deep transition-colors group ${
+              isUploading || isDeleting ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:border-school-gold/40'
+            }`}
+            onClick={() => {
+              if (saveLock.inFlightRef.current || deleteLock.inFlightRef.current) return;
+              fileInputRef.current?.click();
+            }}
           >
             {photoToShow ? (
               <img
@@ -207,8 +248,11 @@ function ProfileCard({ profileKey, title, currentPhoto, savedText, onSave, onDel
           <div className="flex flex-col gap-2">
             <button
               type="button"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={isUploading}
+              onClick={() => {
+                if (saveLock.inFlightRef.current || deleteLock.inFlightRef.current) return;
+                fileInputRef.current?.click();
+              }}
+              disabled={isUploading || isDeleting}
               className="w-full rounded-lg bg-school-gold px-3 py-2 text-xs font-semibold text-school-navy transition-colors hover:bg-school-gold-hover disabled:opacity-50"
             >
               <Icon name="upload" className="mr-1.5 inline h-3.5 w-3.5" />
@@ -362,7 +406,9 @@ export function LeadershipPhotosManager() {
   const [profiles, setProfiles] = useState<LeadershipProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
+  const createLock = useSingleFlight();
+  const creating = createLock.isLocked;
+  const createKeyRef = useRef<string | null>(null);
   const [newProfileName, setNewProfileName] = useState('');
   const [newProfileDesignation, setNewProfileDesignation] = useState('');
 
@@ -388,24 +434,17 @@ export function LeadershipPhotosManager() {
   const handleSave = async (
     key: string,
     text: ProfileFormState,
-    photo: File | null | undefined,
+    resolvedMediaId: string | null | undefined,
     displayOrder: number,
+    idempotencyKey?: string,
   ) => {
     setError(null);
     const previous = profiles.find((p) => p.profile_key === key);
-    let mediaId = previous?.media_id ?? null;
-    let uploadedMediaId: string | null = null;
+    const mediaId =
+      resolvedMediaId !== undefined ? resolvedMediaId : (previous?.media_id ?? null);
 
-    try {
-      if (photo instanceof File) {
-        const media = await photoAdminApi.uploadPhoto(photo, `${text.name} profile`);
-        mediaId = media.id;
-        uploadedMediaId = media.id;
-      } else if (photo === null) {
-        mediaId = null;
-      }
-
-      const saved = await leadershipApi.saveProfile({
+    const saved = await leadershipApi.saveProfile(
+      {
         profile_key: key,
         name: text.name.trim() || 'Name to be added',
         designation: text.designation.trim(),
@@ -415,30 +454,22 @@ export function LeadershipPhotosManager() {
         display_order: displayOrder,
         is_active: true,
         media_id: mediaId,
-      });
+      },
+      idempotencyKey,
+    );
 
-      setProfiles((current) => {
-        const updated = current.map((p) => (p.profile_key === key ? saved : p));
-        return updated.sort((a, b) => a.display_order - b.display_order);
-      });
+    setProfiles((current) => {
+      const updated = current.map((p) => (p.profile_key === key ? saved : p));
+      return updated.sort((a, b) => a.display_order - b.display_order);
+    });
 
-      if (previous?.media_id && previous.media_id !== saved.media_id) {
-        try {
-          await photoAdminApi.deletePhoto(previous.media_id);
-        } catch (cleanupError) {
-          console.error('Profile saved, but old photo cleanup failed:', cleanupError);
-          setError('Profile saved, but the previous photo could not be removed from media storage.');
-        }
+    if (previous?.media_id && previous.media_id !== saved.media_id) {
+      try {
+        await photoAdminApi.deletePhoto(previous.media_id);
+      } catch (cleanupError) {
+        console.error('Profile saved, but old photo cleanup failed:', cleanupError);
+        setError('Profile saved, but the previous photo could not be removed from media storage.');
       }
-    } catch (saveError) {
-      if (uploadedMediaId) {
-        try {
-          await photoAdminApi.deletePhoto(uploadedMediaId);
-        } catch (cleanupError) {
-          console.error('Failed to clean up an unassigned leadership photo:', cleanupError);
-        }
-      }
-      throw saveError;
     }
   };
 
@@ -453,35 +484,41 @@ export function LeadershipPhotosManager() {
   };
 
   const handleCreateProfile = async () => {
-    if (!newProfileName.trim()) {
-      setError('Profile name is required');
-      return;
-    }
+    await createLock.runExclusive(async () => {
+      if (!newProfileName.trim()) {
+        setError('Profile name is required');
+        return;
+      }
 
-    setCreating(true);
-    setError(null);
-    try {
-      const nextOrder = Math.max(...profiles.map((p) => p.display_order), 0) + 1;
-      const newProfile = await leadershipApi.createProfile({
-        name: newProfileName.trim(),
-        designation: newProfileDesignation.trim() || 'Leader',
-        category: newProfileDesignation.trim() || 'Leader',
-        short_bio: '',
-        message: '',
-        display_order: nextOrder,
-        is_active: true,
-        media_id: null,
-      });
-      setProfiles((current) => [...current, newProfile].sort((a, b) => a.display_order - b.display_order));
-      setNewProfileName('');
-      setNewProfileDesignation('');
-    } catch (cause) {
-      const message = cause instanceof Error ? cause.message : 'Failed to create profile.';
-      setError(message);
-      console.error('Failed to create leadership profile:', cause);
-    } finally {
-      setCreating(false);
-    }
+      setError(null);
+      try {
+        if (!createKeyRef.current) {
+          createKeyRef.current = createIdempotencyKey();
+        }
+        const nextOrder = Math.max(...profiles.map((p) => p.display_order), 0) + 1;
+        const newProfile = await leadershipApi.createProfile(
+          {
+            name: newProfileName.trim(),
+            designation: newProfileDesignation.trim() || 'Leader',
+            category: newProfileDesignation.trim() || 'Leader',
+            short_bio: '',
+            message: '',
+            display_order: nextOrder,
+            is_active: true,
+            media_id: null,
+          },
+          createKeyRef.current,
+        );
+        createKeyRef.current = null;
+        setProfiles((current) => [...current, newProfile].sort((a, b) => a.display_order - b.display_order));
+        setNewProfileName('');
+        setNewProfileDesignation('');
+      } catch (cause) {
+        const message = cause instanceof Error ? cause.message : 'Failed to create profile.';
+        setError(message);
+        console.error('Failed to create leadership profile:', cause);
+      }
+    });
   };
 
   return (
@@ -499,13 +536,22 @@ export function LeadershipPhotosManager() {
       )}
 
       {/* Create New Profile Section */}
-      <div className="mb-6 rounded-2xl border border-school-navy/10 bg-white p-8">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void handleCreateProfile();
+        }}
+        className="mb-6 rounded-2xl border border-school-navy/10 bg-white p-8"
+      >
         <h3 className="mb-4 text-lg font-semibold text-school-navy">Add New Profile</h3>
         <div className="grid gap-4 sm:grid-cols-2">
           <input
             type="text"
             value={newProfileName}
-            onChange={(e) => setNewProfileName(e.target.value)}
+            onChange={(e) => {
+              createKeyRef.current = null;
+              setNewProfileName(e.target.value);
+            }}
             placeholder="Leader name"
             disabled={creating}
             className="rounded-lg border border-school-navy/15 bg-school-cream px-3 py-2.5 text-sm text-school-navy placeholder:text-school-muted/60 focus:border-school-gold focus:outline-none focus:ring-2 focus:ring-school-gold/20 transition-colors disabled:opacity-50"
@@ -513,21 +559,24 @@ export function LeadershipPhotosManager() {
           <input
             type="text"
             value={newProfileDesignation}
-            onChange={(e) => setNewProfileDesignation(e.target.value)}
+            onChange={(e) => {
+              createKeyRef.current = null;
+              setNewProfileDesignation(e.target.value);
+            }}
             placeholder="Designation (e.g., Principal)"
             disabled={creating}
             className="rounded-lg border border-school-navy/15 bg-school-cream px-3 py-2.5 text-sm text-school-navy placeholder:text-school-muted/60 focus:border-school-gold focus:outline-none focus:ring-2 focus:ring-school-gold/20 transition-colors disabled:opacity-50"
           />
         </div>
         <button
-          onClick={handleCreateProfile}
+          type="submit"
           disabled={creating || !newProfileName.trim()}
           className="mt-4 inline-flex items-center gap-2 rounded-lg bg-school-gold px-4 py-2 text-sm font-semibold text-school-navy transition-colors hover:bg-school-gold-light disabled:opacity-50"
         >
           <Icon name="plus" className="h-4 w-4" />
           {creating ? 'Creating…' : 'Create Profile'}
         </button>
-      </div>
+      </form>
 
       {/* Profiles List */}
       {loading ? (
@@ -563,8 +612,8 @@ export function LeadershipPhotosManager() {
                   currentPhoto={currentPhoto}
                   savedText={savedText}
                   displayOrder={profile.display_order}
-                  onSave={(key, text, photo, order) =>
-                    handleSave(key, text, photo, order ?? profile.display_order)
+                  onSave={(key, text, resolvedMediaId, order, idempotencyKey) =>
+                    handleSave(key, text, resolvedMediaId, order ?? profile.display_order, idempotencyKey)
                   }
                   onDelete={handleDelete}
                 />

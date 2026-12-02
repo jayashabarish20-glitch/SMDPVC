@@ -6,6 +6,7 @@
  * - /api/public/photos (public read)
  */
 
+import { createIdempotencyKey } from "../utils/submissionGuard";
 import { getToken } from "../utils/storage";
 import {
   clearSingleSlotPhoto,
@@ -123,13 +124,14 @@ export async function addKeyedPhoto(
   configKey: string,
   displayOrder: number,
   altText = "",
+  idempotencyKey: string = createIdempotencyKey(),
 ): Promise<void> {
   const form = new FormData();
   form.append("file", file);
   if (altText) form.append("alt_text", altText);
   const media = await request<MediaBody>(
     "/media/upload",
-    { method: "POST", body: form },
+    { method: "POST", headers: { "X-Idempotency-Key": `${idempotencyKey}:upload` }, body: form },
     true,
   );
   try {
@@ -137,6 +139,7 @@ export async function addKeyedPhoto(
       "/admin/photos/assign",
       {
         method: "POST",
+        headers: { "X-Idempotency-Key": `${idempotencyKey}:assign` },
         body: JSON.stringify({
           media_id: media.id,
           config_key: configKey,
@@ -176,11 +179,16 @@ export async function fetchAdminKeyedDescription(recordKey: string): Promise<str
 }
 
 /** Save the gallery description as a SQLite content record. */
-export async function saveKeyedDescription(recordKey: string, description: string): Promise<void> {
+export async function saveKeyedDescription(
+  recordKey: string,
+  description: string,
+  idempotencyKey: string = createIdempotencyKey(),
+): Promise<void> {
   await request(
     `/admin/content-records/${recordKey}`,
     {
       method: "PUT",
+      headers: { "X-Idempotency-Key": idempotencyKey },
       body: JSON.stringify({ payload: { description }, media: [] }),
     },
     true,
@@ -188,10 +196,18 @@ export async function saveKeyedDescription(recordKey: string, description: strin
 }
 
 /** Replace the file of an existing photo, keeping its link and order. */
-export async function replaceKeyedPhoto(mediaId: string, file: File): Promise<void> {
+export async function replaceKeyedPhoto(
+  mediaId: string,
+  file: File,
+  idempotencyKey: string = createIdempotencyKey(),
+): Promise<void> {
   const form = new FormData();
   form.append("file", file);
-  await request(`/media/${mediaId}`, { method: "PUT", body: form }, true);
+  await request(
+    `/media/${mediaId}`,
+    { method: "PUT", headers: { "X-Idempotency-Key": idempotencyKey }, body: form },
+    true,
+  );
 }
 
 /** Unlink from the key, then delete the Cloudinary asset. */
@@ -210,13 +226,18 @@ const singleSlotApi: SingleSlotApi = {
     const form = new FormData();
     form.append("file", file);
     if (altText) form.append("alt_text", altText);
-    return request<MediaBody>("/media/upload", { method: "POST", body: form }, true);
+    return request<MediaBody>(
+      "/media/upload",
+      { method: "POST", headers: { "X-Idempotency-Key": createIdempotencyKey() }, body: form },
+      true,
+    );
   },
   async assign(mediaId, configKey, displayOrder) {
     return request<PhotoConfigBody>(
       "/admin/photos/assign",
       {
         method: "POST",
+        headers: { "X-Idempotency-Key": createIdempotencyKey() },
         body: JSON.stringify({ media_id: mediaId, config_key: configKey, display_order: displayOrder }),
       },
       true,

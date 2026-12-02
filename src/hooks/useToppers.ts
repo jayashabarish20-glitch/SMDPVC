@@ -72,26 +72,29 @@ export function useAdminToppers(gradeLevel?: string) {
     }
   };
 
-  const addTopper = async (topperData: {
-    student_name: string;
-    grade_level: string;
-    academic_year: string | null;
-    score: string;
-    stream: string;
-    subject?: string | null;
-    rank?: number | null;
-    achievement?: string | null;
-    class_name?: string | null;
-    section?: string | null;
-    centums_scored: number;
-    centum_subjects: string[];
-    media_id: string | null;
-    is_published: boolean;
-  }) => {
+  const addTopper = async (
+    topperData: {
+      student_name: string;
+      grade_level: string;
+      academic_year: string | null;
+      score: string;
+      stream: string;
+      subject?: string | null;
+      rank?: number | null;
+      achievement?: string | null;
+      class_name?: string | null;
+      section?: string | null;
+      centums_scored: number;
+      centum_subjects: string[];
+      media_id: string | null;
+      is_published: boolean;
+    },
+    idempotencyKey?: string,
+  ) => {
     try {
       setLoading(true);
       const { createTopper } = await import('../services/toppersApi');
-      const newTopper = await createTopper(topperData);
+      const newTopper = await createTopper(topperData, idempotencyKey);
       setToppers((prev) => [...prev, newTopper as Topper]);
       setError(null);
       return newTopper;
@@ -106,12 +109,13 @@ export function useAdminToppers(gradeLevel?: string) {
 
   const updateTopper = async (
     topperId: string,
-    updates: Partial<Omit<Topper, 'id' | 'created_at' | 'updated_at'>>
+    updates: Partial<Omit<Topper, 'id' | 'created_at' | 'updated_at'>>,
+    idempotencyKey?: string,
   ) => {
     try {
       setLoading(true);
       const { updateTopper: updateTopperApi } = await import('../services/toppersApi');
-      const updatedTopper = await updateTopperApi(topperId, updates);
+      const updatedTopper = await updateTopperApi(topperId, updates, idempotencyKey);
       setToppers((prev) =>
         prev.map((t) => (t.id === topperId ? (updatedTopper as Topper) : t))
       );

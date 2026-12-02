@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { handleFileInput, type ImageUploadError } from '../../utils/imageUpload';
+import { createIdempotencyKey, useSingleFlight } from '../../utils/submissionGuard';
 import { getPhotoConfig } from '../../data/photoService';
 import { Icon } from '../Icon';
 import { SectionHeader } from './SectionHeader';
@@ -63,7 +64,8 @@ export function InfrastructureGalleryManager() {
   const [descChanged, setDescChanged] = useState(false);
 
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const [isBusy, setIsBusy] = useState(false);
+  const busyLock = useSingleFlight();
+  const isBusy = busyLock.isLocked;
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [legacy, setLegacy] = useState<LegacyPhoto[]>([]);
@@ -90,28 +92,30 @@ export function InfrastructureGalleryManager() {
   // ── Upload ──────────────────────────────────────────────────────────────────
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    setUploadError(null);
-    setIsBusy(true);
     const picked = e.target.files?.[0];
-    try {
-      const result = await handleFileInput(e);
-      if ('type' in result && (result as ImageUploadError).type) {
-        setUploadError((result as ImageUploadError).message);
-      } else if (picked) {
-        await addInfrastructurePhoto(picked, nextDisplayOrder(photos));
-        await reload();
+    if (!picked) return;
+    await busyLock.runExclusive(async () => {
+      setUploadError(null);
+      try {
+        const result = await handleFileInput(e);
+        if ('type' in result && (result as ImageUploadError).type) {
+          setUploadError((result as ImageUploadError).message);
+        } else {
+          await addInfrastructurePhoto(picked, nextDisplayOrder(photos), createIdempotencyKey());
+          await reload();
+        }
+      } catch (cause) {
+        setUploadError(errorMessage(cause, 'Failed to upload image. Please try again.'));
+      } finally {
+        if (fileInputRef.current) fileInputRef.current.value = '';
       }
-    } catch (cause) {
-      setUploadError(errorMessage(cause, 'Failed to upload image. Please try again.'));
-    } finally {
-      setIsBusy(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-    }
+    });
   };
 
   // ── Replace ─────────────────────────────────────────────────────────────────
 
   const handleReplaceClick = (mediaId: string) => {
+    if (busyLock.inFlightRef.current) return;
     replaceTargetRef.current = mediaId;
     replaceInputRef.current?.click();
   };
@@ -120,39 +124,39 @@ export function InfrastructureGalleryManager() {
     const mediaId = replaceTargetRef.current;
     const file = e.target.files?.[0];
     if (!mediaId || !file) return;
-    setUploadError(null);
-    setIsBusy(true);
-    try {
-      await replaceInfrastructurePhoto(mediaId, file);
-      await reload();
-    } catch (cause) {
-      setUploadError(errorMessage(cause, 'Failed to replace image. Please try again.'));
-    } finally {
-      setIsBusy(false);
-      replaceTargetRef.current = null;
-      if (replaceInputRef.current) replaceInputRef.current.value = '';
-    }
+    await busyLock.runExclusive(async () => {
+      setUploadError(null);
+      try {
+        await replaceInfrastructurePhoto(mediaId, file, createIdempotencyKey());
+        await reload();
+      } catch (cause) {
+        setUploadError(errorMessage(cause, 'Failed to replace image. Please try again.'));
+      } finally {
+        replaceTargetRef.current = null;
+        if (replaceInputRef.current) replaceInputRef.current.value = '';
+      }
+    });
   };
 
   // ── Delete ──────────────────────────────────────────────────────────────────
 
   const handleDelete = async (photo: InfrastructurePhoto) => {
+    if (busyLock.inFlightRef.current) return;
     if (deleteConfirm !== photo.configId) {
       setDeleteConfirm(photo.configId);
       return;
     }
-    setUploadError(null);
-    setIsBusy(true);
-    setDeleteConfirm(null);
-    try {
-      await removeInfrastructurePhoto(photo.configId, photo.mediaId);
-      await reload();
-    } catch (cause) {
-      setUploadError(errorMessage(cause, 'Failed to delete photo. Please try again.'));
-      await reload();
-    } finally {
-      setIsBusy(false);
-    }
+    await busyLock.runExclusive(async () => {
+      setUploadError(null);
+      setDeleteConfirm(null);
+      try {
+        await removeInfrastructurePhoto(photo.configId, photo.mediaId);
+        await reload();
+      } catch (cause) {
+        setUploadError(errorMessage(cause, 'Failed to delete photo. Please try again.'));
+        await reload();
+      }
+    });
   };
 
   // ── Drag-to-reorder ─────────────────────────────────────────────────────────
@@ -161,39 +165,37 @@ export function InfrastructureGalleryManager() {
 
   const handleDrop = async (targetId: string) => {
     if (!draggedId || draggedId === targetId) return;
-    const from = photos.findIndex((p) => p.configId === draggedId);
-    const to = photos.findIndex((p) => p.configId === targetId);
-    const reordered = [...photos];
-    const [moved] = reordered.splice(from, 1);
-    reordered.splice(to, 0, moved);
-    setDraggedId(null);
-    setUploadError(null);
-    setIsBusy(true);
-    try {
-      await reorderInfrastructurePhotos(reordered.map((p) => p.configId));
-      await reload();
-    } catch (cause) {
-      setUploadError(errorMessage(cause, 'Failed to save the new order.'));
-      await reload();
-    } finally {
-      setIsBusy(false);
-    }
+    await busyLock.runExclusive(async () => {
+      const from = photos.findIndex((p) => p.configId === draggedId);
+      const to = photos.findIndex((p) => p.configId === targetId);
+      const reordered = [...photos];
+      const [moved] = reordered.splice(from, 1);
+      reordered.splice(to, 0, moved);
+      setDraggedId(null);
+      setUploadError(null);
+      try {
+        await reorderInfrastructurePhotos(reordered.map((p) => p.configId));
+        await reload();
+      } catch (cause) {
+        setUploadError(errorMessage(cause, 'Failed to save the new order.'));
+        await reload();
+      }
+    });
   };
 
   // ── Description save ────────────────────────────────────────────────────────
 
   const handleSaveDescription = async () => {
-    setUploadError(null);
-    setIsBusy(true);
-    try {
-      await saveInfrastructureDescription(description);
-      setDescSaved(true);
-      setDescChanged(false);
-    } catch (cause) {
-      setUploadError(errorMessage(cause, 'Failed to save the description.'));
-    } finally {
-      setIsBusy(false);
-    }
+    await busyLock.runExclusive(async () => {
+      setUploadError(null);
+      try {
+        await saveInfrastructureDescription(description);
+        setDescSaved(true);
+        setDescChanged(false);
+      } catch (cause) {
+        setUploadError(errorMessage(cause, 'Failed to save the description.'));
+      }
+    });
   };
 
   const handleDescChange = (val: string) => {
@@ -205,34 +207,33 @@ export function InfrastructureGalleryManager() {
   // ── Legacy import ───────────────────────────────────────────────────────────
 
   const handleImportLegacy = async () => {
-    setUploadError(null);
-    setIsBusy(true);
-    let imported = 0;
-    let order = nextDisplayOrder(photos);
-    try {
-      for (const item of legacy) {
-        const file = await dataUrlToFile(item.dataUrl, item.filename);
-        await addInfrastructurePhoto(file, order);
-        markLegacyImported(item.id);
-        order += 1;
-        imported += 1;
+    await busyLock.runExclusive(async () => {
+      setUploadError(null);
+      let imported = 0;
+      let order = nextDisplayOrder(photos);
+      try {
+        for (const item of legacy) {
+          const file = await dataUrlToFile(item.dataUrl, item.filename);
+          await addInfrastructurePhoto(file, order, createIdempotencyKey());
+          markLegacyImported(item.id);
+          order += 1;
+          imported += 1;
+        }
+        const legacyDescription = readLegacyPhotos().description;
+        if (!description.trim() && legacyDescription.trim()) {
+          await saveInfrastructureDescription(legacyDescription);
+          setDescription(legacyDescription);
+        }
+        setLegacy([]);
+        await reload();
+      } catch (cause) {
+        setUploadError(
+          errorMessage(cause, `Imported ${imported} photo(s) before an error occurred. Run the import again to continue.`),
+        );
+        setLegacy((prev) => prev.filter((p) => !importedLegacyIds().includes(p.id)));
+        await reload();
       }
-      const legacyDescription = readLegacyPhotos().description;
-      if (!description.trim() && legacyDescription.trim()) {
-        await saveInfrastructureDescription(legacyDescription);
-        setDescription(legacyDescription);
-      }
-      setLegacy([]);
-      await reload();
-    } catch (cause) {
-      setUploadError(
-        errorMessage(cause, `Imported ${imported} photo(s) before an error occurred. Run the import again to continue.`),
-      );
-      setLegacy((prev) => prev.filter((p) => !importedLegacyIds().includes(p.id)));
-      await reload();
-    } finally {
-      setIsBusy(false);
-    }
+    });
   };
 
   return (
@@ -267,7 +268,10 @@ export function InfrastructureGalleryManager() {
           <h3 className="font-serif text-xl font-bold text-school-navy">Infrastructure Photographs</h3>
           <button
             type="button"
-            onClick={() => fileInputRef.current?.click()}
+            onClick={() => {
+              if (busyLock.inFlightRef.current) return;
+              fileInputRef.current?.click();
+            }}
             disabled={isBusy}
             className="inline-flex items-center gap-2 rounded-lg bg-school-gold px-4 py-2.5 text-sm font-semibold text-school-navy transition-colors hover:bg-school-gold-hover disabled:opacity-50"
           >
@@ -308,8 +312,13 @@ export function InfrastructureGalleryManager() {
           <p className="py-14 text-center text-sm text-school-muted">Loading photographs…</p>
         ) : photos.length === 0 ? (
           <div
-            className="rounded-xl border-2 border-dashed border-school-navy/20 py-14 text-center cursor-pointer hover:border-school-gold/40 transition-colors"
-            onClick={() => fileInputRef.current?.click()}
+            className={`rounded-xl border-2 border-dashed border-school-navy/20 py-14 text-center transition-colors ${
+              isBusy ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:border-school-gold/40'
+            }`}
+            onClick={() => {
+              if (busyLock.inFlightRef.current) return;
+              fileInputRef.current?.click();
+            }}
           >
             <Icon name="image" className="mx-auto mb-3 h-10 w-10 text-school-gold/40" />
             <p className="text-sm text-school-muted">No photos yet. Click to add the first one.</p>

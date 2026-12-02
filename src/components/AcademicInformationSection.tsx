@@ -19,10 +19,8 @@ export function AcademicInformationSection() {
   }
 
   return (
-    <section className="py-24 bg-white">
-      <div className="mx-auto max-w-4xl px-6 lg:px-16">
-        <h2 className="font-serif text-3xl font-bold text-school-navy mb-12 text-center">Academic Information</h2>
-
+    <section className="py-6 sm:py-16 lg:py-24 bg-white">
+      <div className="mx-auto max-w-4xl px-0 sm:px-6 lg:px-16">
         <div className="space-y-4">
           {infos.map((info) => {
             const pdfUrl = mediaUrl(info.media);
@@ -30,25 +28,25 @@ export function AcademicInformationSection() {
             return (
             <div
               key={info.id}
-              className="flex items-center justify-between p-5 rounded-lg border border-school-navy/10 bg-school-cream hover:bg-school-cream-alt transition-colors"
+              className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between p-4 sm:p-5 rounded-lg border border-school-navy/10 bg-school-cream hover:bg-school-cream-alt transition-colors min-w-0 max-w-full"
             >
-              <div className="flex items-center gap-3 flex-1 min-w-0">
-                <Icon name="book" className="h-5 w-5 text-school-gold flex-shrink-0" />
-                <div className="min-w-0">
-                  <h3 className="font-semibold text-school-navy break-words">{info.title}</h3>
+              <div className="flex items-start sm:items-center gap-3 w-full sm:flex-1 min-w-0">
+                <Icon name="book" className="mt-0.5 sm:mt-0 h-5 w-5 text-school-gold flex-shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <h3 className="font-semibold text-school-navy break-words [overflow-wrap:anywhere]">{info.title}</h3>
                   {info.description && (
-                    <p className="text-sm text-school-muted break-words">{info.description}</p>
+                    <p className="mt-0.5 text-sm text-school-muted break-words [overflow-wrap:anywhere]">{info.description}</p>
                   )}
                 </div>
               </div>
 
               {pdfUrl && (
-                <div className="ml-4 flex flex-shrink-0 gap-2">
+                <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full sm:w-auto sm:ml-4 sm:flex-shrink-0">
                   <a
                     href={pdfUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="px-4 py-2 rounded-lg bg-school-gold text-school-navy font-semibold text-sm hover:bg-school-gold-hover transition-colors whitespace-nowrap"
+                    className="flex-1 sm:flex-none inline-flex min-h-11 sm:min-h-0 items-center justify-center px-4 py-2 rounded-lg bg-school-gold text-school-navy font-semibold text-sm hover:bg-school-gold-hover transition-colors whitespace-nowrap text-center"
                   >
                     View PDF
                   </a>
@@ -56,7 +54,7 @@ export function AcademicInformationSection() {
                     <a
                       href={downloadUrl}
                       rel="noopener noreferrer"
-                      className="px-4 py-2 rounded-lg border border-school-navy/15 text-school-navy font-semibold text-sm hover:bg-school-cream-alt transition-colors whitespace-nowrap"
+                      className="flex-1 sm:flex-none inline-flex min-h-11 sm:min-h-0 items-center justify-center px-4 py-2 rounded-lg border border-school-navy/15 text-school-navy font-semibold text-sm hover:bg-school-cream-alt transition-colors whitespace-nowrap text-center"
                     >
                       Download
                     </a>

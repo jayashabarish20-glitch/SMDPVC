@@ -11,6 +11,7 @@
 
 import { useState, useRef } from "react";
 import { Icon } from "../Icon";
+import { useSingleFlight } from "../../utils/submissionGuard";
 import { validatePhotoUpload, formatFileSize, getAllowedFileTypesString } from "../../utils/photoValidation";
 
 interface UploadPhotoDialogProps {
@@ -38,8 +39,11 @@ export function UploadPhotoDialog({
   const [isDragOver, setIsDragOver] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const uploadLock = useSingleFlight();
+  const busy = isLoading || uploadLock.isLocked;
 
   const handleFileSelect = (file: File) => {
+    if (uploadLock.inFlightRef.current || isLoading) return;
     setValidationError(null);
 
     // Validate
@@ -86,7 +90,7 @@ export function UploadPhotoDialog({
   };
 
   const handleUpload = async () => {
-    if (!selectedFile) return;
+    if (isLoading || !selectedFile) return;
 
     const finalAltText = altText.trim() || "Photo from admin";
     const validation = validatePhotoUpload(selectedFile, finalAltText);
@@ -96,20 +100,23 @@ export function UploadPhotoDialog({
       return;
     }
 
-    try {
-      await onUpload(selectedFile, finalAltText);
-      // Reset form on success
-      setSelectedFile(null);
-      setAltText("");
-      setPreview(null);
-      setValidationError(null);
-    } catch (error) {
-      // Error is handled by parent component
-      console.error("Upload failed:", error);
-    }
+    await uploadLock.runExclusive(async () => {
+      try {
+        await onUpload(selectedFile, finalAltText);
+        // Reset form on success
+        setSelectedFile(null);
+        setAltText("");
+        setPreview(null);
+        setValidationError(null);
+      } catch (error) {
+        // Error is handled by parent component
+        console.error("Upload failed:", error);
+      }
+    });
   };
 
   const handleClose = () => {
+    if (uploadLock.inFlightRef.current || isLoading) return;
     setSelectedFile(null);
     setAltText("");
     setPreview(null);
