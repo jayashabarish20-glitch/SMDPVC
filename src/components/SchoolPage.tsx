@@ -16,8 +16,13 @@ import { AlumniSection } from "./AlumniSection";
 import { SportsCarousel } from "./SportsCarousel";
 import { SportsAchievementsGallery } from "./SportsAchievementsGallery";
 import { AcademicInformationSection } from "./AcademicInformationSection";
-import { ClubsCarousel } from "./ClubsCarousel";
+import { ClubsGallery } from "./ClubsGallery";
+import { ExtracurricularActivitiesSection } from "./ExtracurricularActivitiesSection";
 import { AchieversSection } from "./AchieversSection";
+import { SchoolOverallToppersSection } from "./SchoolOverallToppersSection";
+import { TeachersDirectorySection } from "./TeachersDirectorySection";
+import { SchoolStatisticsSection } from "./SchoolStatisticsSection";
+import { SchoolInformationSection } from "./SchoolInformationSection";
 
 type SchoolPageProps = {
   page: SchoolPageConfig;
@@ -30,16 +35,8 @@ function getContentItemMapping(
   const mapping: Record<string, { page_slug: string; section_key: string }> = {
     "nursery-classes": { page_slug: "nursery", section_key: "classes" },
     "nursery-learning": { page_slug: "nursery", section_key: "learning" },
-    "nursery-extracurricular": {
-      page_slug: "nursery",
-      section_key: "extracurricular",
-    },
     "primary-classes": { page_slug: "primary", section_key: "classes" },
     "primary-learning": { page_slug: "primary", section_key: "learning" },
-    "primary-extracurricular": {
-      page_slug: "primary",
-      section_key: "extracurricular",
-    },
   };
   return mapping[sectionId] || null;
 }
@@ -81,10 +78,8 @@ export function SchoolPage({ page }: SchoolPageProps) {
   const isHigher = page.title === "Higher Secondary";
   const nurseryClasses = useSchoolGallery(GALLERY_KEYS.nurseryClasses, isNursery);
   const nurseryLearning = useSchoolGallery(GALLERY_KEYS.nurseryLearning, isNursery);
-  const nurseryExtracurricular = useSchoolGallery(GALLERY_KEYS.nurseryExtracurricular, isNursery);
   const primaryClasses = useSchoolGallery(GALLERY_KEYS.primaryClasses, isPrimary);
   const primaryLearning = useSchoolGallery(GALLERY_KEYS.primaryLearning, isPrimary);
-  const primaryExtracurricular = useSchoolGallery(GALLERY_KEYS.primaryExtracurricular, isPrimary);
   const higherClasses = useSchoolGallery(GALLERY_KEYS.higherSecondaryClasses, isHigher);
   const higherExtracurricular = useSchoolGallery(GALLERY_KEYS.higherSecondaryExtracurricular, isHigher);
 
@@ -92,10 +87,8 @@ export function SchoolPage({ page }: SchoolPageProps) {
   const galleryDataMap: Record<string, any> = {
     "nursery-classes": nurseryClasses,
     "nursery-learning": nurseryLearning,
-    "nursery-extracurricular": nurseryExtracurricular,
     "primary-classes": primaryClasses,
     "primary-learning": primaryLearning,
-    "primary-extracurricular": primaryExtracurricular,
     "higher-classes": higherClasses,
     "higher-extracurricular": higherExtracurricular,
   };
@@ -116,7 +109,6 @@ export function SchoolPage({ page }: SchoolPageProps) {
 
   const primaryAcademicCalendarData = useSchoolCalendar(CALENDAR_KEYS.primary, isPrimaryPage);
   const nurseryAcademicCalendarData = useSchoolCalendar(CALENDAR_KEYS.nursery, isNurseryPage);
-  const higherSecondaryAcademicCalendarData = useSchoolCalendar(CALENDAR_KEYS.higherSecondary, isHigherSecondaryPage);
   const { groups: courseGroupsData } = usePublicCourseGroups(isHigherSecondaryPage);
 
   return (
@@ -153,7 +145,6 @@ export function SchoolPage({ page }: SchoolPageProps) {
               higherSecondaryPrincipalData={higherSecondaryPrincipalData}
               primaryAcademicCalendar={primaryAcademicCalendarData}
               nurseryAcademicCalendar={nurseryAcademicCalendarData}
-              higherSecondaryAcademicCalendar={higherSecondaryAcademicCalendarData}
               courseGroups={courseGroupsData}
               galleryData={galleryData}
               shouldReduceMotion={shouldReduceMotion}
@@ -161,6 +152,38 @@ export function SchoolPage({ page }: SchoolPageProps) {
             />
           );
         })}
+        <SchoolStatisticsSection
+          schoolSection={
+            isNurseryPage
+              ? "nursery"
+              : isPrimaryPage
+                ? "primary"
+                : "higher-secondary"
+          }
+          pageTitle={page.title}
+          sectionId={
+            isNurseryPage
+              ? "nursery-statistics"
+              : isPrimaryPage
+                ? "primary-statistics"
+                : "higher-statistics"
+          }
+          sectionIndex={page.sections.length}
+          shouldReduceMotion={shouldReduceMotion}
+        />
+        {(isNurseryPage || isHigherSecondaryPage) && (
+          <SchoolInformationSection
+            schoolSection={isNurseryPage ? "nursery" : "higher-secondary"}
+            pageTitle={page.title}
+            sectionId={
+              isNurseryPage
+                ? "nursery-school-information"
+                : "higher-school-information"
+            }
+            sectionIndex={page.sections.length + 1}
+            shouldReduceMotion={shouldReduceMotion}
+          />
+        )}
       </div>
     </main>
   );
@@ -180,7 +203,6 @@ interface SectionWithContentItemsProps {
   higherSecondaryPrincipalData: unknown;
   primaryAcademicCalendar: unknown;
   nurseryAcademicCalendar: unknown;
-  higherSecondaryAcademicCalendar: unknown;
   courseGroups: import('../data/photoService').CourseGroup[] | null;
   galleryData: unknown;
   shouldReduceMotion: boolean | null;
@@ -206,7 +228,6 @@ function SectionWithContentItems({
   higherSecondaryPrincipalData,
   primaryAcademicCalendar,
   nurseryAcademicCalendar,
-  higherSecondaryAcademicCalendar,
   courseGroups,
   galleryData,
   shouldReduceMotion,
@@ -389,22 +410,26 @@ function SectionWithContentItems({
         ) : (
           <p className="mt-4 text-sm leading-relaxed text-school-muted">Academic Calendar is not available yet.</p>
         )
-      ) : section.id === "higher-calendar" ? (
-        higherSecondaryAcademicCalendar ? (
-          <div className="mt-6">
-            <a
-              href={(higherSecondaryAcademicCalendar as any).dataUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-school-gold px-5 py-3 text-sm font-semibold text-school-navy transition-colors hover:bg-school-gold-hover sm:w-auto sm:px-6"
-            >
-              <Icon name="arrow" className="h-4 w-4 shrink-0" />
-              Download Academic Calendar
-            </a>
-          </div>
-        ) : (
-          <p className="mt-4 text-sm leading-relaxed text-school-muted">Academic Calendar is not available yet.</p>
-        )
+      ) : section.id === "nursery-extracurricular" ? (
+        <ExtracurricularActivitiesSection
+          pageScope="nursery"
+          pageLabel="Nursery and Primary"
+        />
+      ) : section.id === "primary-extracurricular" ? (
+        <ExtracurricularActivitiesSection
+          pageScope="primary"
+          pageLabel="Primary"
+        />
+      ) : section.id === "nursery-toppers" ? (
+        <SchoolOverallToppersSection gradeLevel="nursery" />
+      ) : section.id === "primary-toppers" ? (
+        <SchoolOverallToppersSection gradeLevel="primary" />
+      ) : section.id === "nursery-teachers" ? (
+        <TeachersDirectorySection schoolSection="nursery" />
+      ) : section.id === "primary-teachers" ? (
+        <TeachersDirectorySection schoolSection="primary" />
+      ) : section.id === "higher-teachers" ? (
+        <TeachersDirectorySection schoolSection="higher-secondary" />
       ) : section.id === "higher-courses" ? (
         <CoursesOfferedSection groups={courseGroups ?? []} />
       ) : section.id === "higher-alumni" ? (
@@ -416,27 +441,44 @@ function SectionWithContentItems({
       ) : section.id === "higher-academic-information" ? (
         <AcademicInformationSection />
       ) : section.id === "higher-clubs" ? (
-        <ClubsCarousel />
+        <ClubsGallery />
       ) : section.id === "higher-achievers" ? (
-        <div className="mt-6 space-y-10 sm:space-y-16">
-          <div>
-            <h3 className="font-serif text-xl sm:text-2xl font-bold text-school-navy mb-6 sm:mb-8 text-center">SSLC / Class 10 Achievers</h3>
-            <AchieversSection gradeLevel="10" />
+        <div className="mt-6">
+          <div
+            data-testid="achievers-motivation-intro"
+            className="mb-8 rounded-2xl border border-school-navy/10 bg-white/85 px-5 py-6 text-center shadow-[0_6px_24px_rgba(11,23,54,0.04)] sm:mb-10 sm:px-8 sm:py-8"
+          >
+            <div
+              aria-hidden="true"
+              className="mx-auto mb-3.5 h-0.5 w-12 rounded-full bg-school-gold"
+            />
+            <h3 className="mx-auto max-w-3xl font-serif text-lg font-bold tracking-wide text-school-navy sm:text-xl lg:text-2xl">
+              YOUR HARD WORK WRITES YOUR SUCCESS STORY.
+            </h3>
+            <p className="mx-auto mt-2.5 max-w-2xl text-sm font-medium leading-relaxed text-school-muted sm:mt-3 sm:text-base">
+              Every effort matters. Every challenge makes you stronger. Every achievement begins with a dream.
+            </p>
           </div>
-          <div className="border-t border-school-navy/10 pt-10 sm:pt-16">
-            <h3 className="font-serif text-xl sm:text-2xl font-bold text-school-navy mb-6 sm:mb-8 text-center">Higher Secondary / Class 12 Achievers</h3>
-            <AchieversSection gradeLevel="12" />
+          <div className="space-y-10 sm:space-y-16">
+            <div>
+              <h3 className="font-serif text-xl sm:text-2xl font-bold text-school-navy mb-6 sm:mb-8 text-center">SSLC / Class 10 Achievers</h3>
+              <AchieversSection gradeLevel="10" />
+            </div>
+            <div className="border-t border-school-navy/10 pt-10 sm:pt-16">
+              <h3 className="font-serif text-xl sm:text-2xl font-bold text-school-navy mb-6 sm:mb-8 text-center">Higher Secondary / Class 12 Achievers</h3>
+              <AchieversSection gradeLevel="12" />
+            </div>
           </div>
         </div>
       ) : contentItemMapping && (items.length > 0 || loading) ? (
         <div className="mt-6">
           <ContentItemCards items={items} loading={loading} />
         </div>
-      ) : (
+      ) : section.description ? (
         <p className="mt-4 max-w-3xl text-sm leading-relaxed text-school-muted sm:text-base">
           {section.description}
         </p>
-      )}
+      ) : null}
 
       {section.subsections && (
         <div className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -457,23 +499,21 @@ function SectionWithContentItems({
               <h3 className="font-serif text-lg font-bold text-school-navy">
                 {subsection}
               </h3>
-              <p className="mt-2 text-sm leading-relaxed text-school-muted">
-                {section.title === "Achievements"
-                  ? "Add verified school data here."
-                  : section.description}
-              </p>
+              {section.description && (
+                <p className="mt-2 text-sm leading-relaxed text-school-muted">
+                  {section.description}
+                </p>
+              )}
             </motion.article>
           ))}
         </div>
       )}
 
-      {/* ── Gallery Display (for all 9 gallery sections) ── */}
+      {/* ── Gallery Display (for all remaining gallery sections) ── */}
       {(section.id === "nursery-classes" ||
         section.id === "nursery-learning" ||
-        section.id === "nursery-extracurricular" ||
         section.id === "primary-classes" ||
         section.id === "primary-learning" ||
-        section.id === "primary-extracurricular" ||
         section.id === "higher-classes" ||
         section.id === "higher-extracurricular") &&
         galleryData != null &&

@@ -28,13 +28,11 @@ export const foundationContent = {
     title: "Our Vision",
     description:
       "To create a learning environment that encourages curiosity, knowledge, confidence, and responsible citizenship.",
-    isDemo: true,
   },
   mission: {
     title: "Our Mission",
     description:
       "To support every learner through quality education, meaningful learning experiences, and opportunities for personal growth.",
-    isDemo: true,
   },
 };
 
@@ -50,41 +48,7 @@ export type LeadershipProfile = {
   isActive: boolean;
 };
 
-export const leadershipProfiles: LeadershipProfile[] = [
-  {
-    id: "management-profile",
-    name: "Name to be added",
-    designation: "Designation to be confirmed",
-    category: "Management",
-    photo: null,
-    message: "",
-    shortBio: "Add a school-approved introduction for this leader.",
-    displayOrder: 1,
-    isActive: true,
-  },
-  {
-    id: "trustee-profile",
-    name: "Name to be added",
-    designation: "Designation to be confirmed",
-    category: "Trustee",
-    photo: null,
-    message: "",
-    shortBio: "Add a school-approved introduction for this leader.",
-    displayOrder: 2,
-    isActive: true,
-  },
-  {
-    id: "school-head-profile",
-    name: "Name to be added",
-    designation: "Designation to be confirmed",
-    category: "School Head / Principal",
-    photo: null,
-    message: "",
-    shortBio: "Add a school-approved introduction for this leader.",
-    displayOrder: 3,
-    isActive: true,
-  },
-];
+export const leadershipProfiles: LeadershipProfile[] = [];
 
 export const schoolSectionCards = [
   {

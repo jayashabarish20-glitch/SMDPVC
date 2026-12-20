@@ -44,10 +44,6 @@ export function Leadership() {
           <h2 className="mt-3 font-serif text-3xl font-bold tracking-tight text-school-navy sm:text-4xl lg:text-5xl">
             Meet Our School Leaders
           </h2>
-          <p className="mt-4 text-base leading-relaxed text-school-muted">
-            Leadership profiles will be completed with school-approved names,
-            photographs, and messages.
-          </p>
           {error && (
             <p role="status" className="mt-3 text-sm text-school-muted">
               Saved leadership profiles are temporarily unavailable.
@@ -55,6 +51,14 @@ export function Leadership() {
           )}
         </motion.div>
 
+        {profiles.length === 0 ? (
+          <div className="mx-auto max-w-3xl rounded-2xl border border-dashed border-school-navy/15 bg-school-cream/60 px-6 py-10 text-center">
+            <Icon name="graduation" className="mx-auto h-9 w-9 text-school-gold/60" />
+            <p className="mt-3 text-sm font-medium text-school-muted sm:text-base">
+              No leadership profiles available yet.
+            </p>
+          </div>
+        ) : (
         <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
           {profiles.map((profile, index) => (
             <motion.article
@@ -83,9 +87,6 @@ export function Leadership() {
                     <span className="flex h-16 w-16 items-center justify-center rounded-full border border-school-gold/40 bg-white/5 text-school-gold transition-transform duration-300 group-hover:scale-105">
                       <Icon name="graduation" className="h-8 w-8" />
                     </span>
-                    <span className="text-[10px] font-bold uppercase tracking-[0.2em]">
-                      Leader photograph to be added
-                    </span>
                   </div>
                 )}
                 <span className="absolute left-5 top-5 rounded-full border border-white/20 bg-school-navy/85 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.15em] text-school-gold-light backdrop-blur-sm">
@@ -100,17 +101,21 @@ export function Leadership() {
                 <p className="mt-1 text-xs font-bold uppercase tracking-[0.12em] text-school-gold-hover">
                   {profile.designation}
                 </p>
-                <p className="mt-4 text-sm leading-relaxed text-school-muted">
-                  {profile.shortBio}
-                </p>
-                <blockquote className="mt-5 border-l-2 border-school-gold pl-4 text-sm italic leading-relaxed text-school-muted">
-                  {profile.message ||
-                    "Add an approved message from this leader here once the author and wording are confirmed."}
-                </blockquote>
+                {profile.shortBio && (
+                  <p className="mt-4 text-sm leading-relaxed text-school-muted">
+                    {profile.shortBio}
+                  </p>
+                )}
+                {profile.message && (
+                  <blockquote className="mt-5 border-l-2 border-school-gold pl-4 text-sm italic leading-relaxed text-school-muted">
+                    {profile.message}
+                  </blockquote>
+                )}
               </div>
             </motion.article>
           ))}
         </div>
+        )}
       </div>
     </section>
   );

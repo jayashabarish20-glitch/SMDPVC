@@ -9,9 +9,9 @@
   --color-school-navy: #0b1736;
   --color-school-deep: #050b1a;
   --color-school-navy-light: #162a59;
-  --color-school-gold: #c5a046;
+  --color-school-gold: #9a7018;
   --color-school-gold-light: #e8d38d;
-  --color-school-gold-hover: #b5923b;
+  --color-school-gold-hover: #876214;
   --color-school-cream: #fbf9f5;
   --color-school-cream-alt: #f4f0e6;
   --color-school-muted: #526078;
@@ -272,7 +272,7 @@ button {
 .form-field:focus {
   background: #ffffff;
   border-color: var(--color-school-gold);
-  box-shadow: 0 0 0 4px rgba(197, 160, 70, 0.16), 0 8px 16px -4px rgba(11, 23, 54, 0.06);
+  box-shadow: 0 0 0 4px rgba(154, 112, 24, 0.16), 0 8px 16px -4px rgba(11, 23, 54, 0.06);
 }
 
 .form-field[aria-invalid="true"] {

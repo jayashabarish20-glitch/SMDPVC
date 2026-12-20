@@ -23,15 +23,24 @@ import { InfrastructureGalleryManager } from '../components/admin/Infrastructure
 import { HigherSecondaryAboutManager } from '../components/admin/HigherSecondaryAboutManager';
 import { HigherSecondaryClassesGalleryManager } from '../components/admin/HigherSecondaryClassesGalleryManager';
 import { HigherSecondaryExtracurricularGalleryManager } from '../components/admin/HigherSecondaryExtracurricularGalleryManager';
-import { HigherSecondaryAcademicCalendarManager } from '../components/admin/HigherSecondaryAcademicCalendarManager';
 import { CoursesOfferedManager } from '../components/admin/CoursesOfferedManager';
 import { AchieversManager } from '../components/admin/AchieversManager';
+import { SchoolOverallToppersManager } from '../components/admin/SchoolOverallToppersManager';
 import { AlumniManager } from '../components/admin/AlumniManager';
 import { SportsManager } from '../components/admin/SportsManager';
 import { SportsAchievementsManager } from '../components/admin/SportsAchievementsManager';
 import { AcademicInformationManager } from '../components/admin/AcademicInformationManager';
 import { ClubsManager } from '../components/admin/ClubsManager';
 import { ImageGalleryManager } from '../components/admin/ImageGalleryManager';
+import { SchoolLandDonorsManager } from '../components/admin/SchoolLandDonorsManager';
+import { SocietyMembersManager } from '../components/admin/SocietyMembersManager';
+import { MembersManager } from '../components/admin/MembersManager';
+import { TeachersManager } from '../components/admin/TeachersManager';
+import type { TeacherSchoolSection } from '../services/teachersApi';
+import { SchoolStatisticsManager } from '../components/admin/SchoolStatisticsManager';
+import type { SchoolStatSection } from '../services/schoolStatisticsApi';
+import { SchoolInformationManager } from '../components/admin/SchoolInformationManager';
+import type { SchoolInfoSectionKey } from '../services/schoolInformationApi';
 
 const NurseryAcademicCalendarManager = lazy(() =>
   import('../components/admin/NurseryAcademicCalendarManager').then((module) => ({
@@ -44,6 +53,9 @@ type AdminSection =
   | 'leadership'
   | 'school-sections'
   | 'home-image-gallery'
+  | 'school-land-donors'
+  | 'society-members'
+  | 'members'
   | 'content-infrastructure'
   | 'content-nursery-classes'
   | 'content-nursery-learning'
@@ -61,11 +73,17 @@ type AdminSection =
   | 'primary-about'
   | 'primary-principal'
   | 'primary-academic-calendar'
+  | 'primary-toppers'
   | 'nursery-academic-calendar'
+  | 'nursery-toppers'
+  | 'nursery-teachers'
+  | 'nursery-statistics'
+  | 'nursery-school-information'
+  | 'primary-teachers'
+  | 'primary-statistics'
   | 'hs-hero'
   | 'hs-about'
   | 'hs-principal'
-  | 'hs-academic-calendar'
   | 'hs-courses'
   | 'hs-achievers'
   | 'hs-alumni'
@@ -73,6 +91,9 @@ type AdminSection =
   | 'hs-sports-achievements'
   | 'hs-academic-information'
   | 'hs-clubs'
+  | 'hs-teachers'
+  | 'hs-statistics'
+  | 'hs-school-information'
   | 'excellence'
   | 'campus-life';
 
@@ -88,6 +109,9 @@ export function AdminPanel() {
         { id: '3', label: 'School Sections Cards', section: 'school-sections' },
         { id: '3-gallery', label: 'Cultural Fest', section: 'home-image-gallery' },
         { id: '4', label: 'Hero 3D Cards', section: 'hero-3d' },
+        { id: '3b', label: 'School Land Donors', section: 'school-land-donors' },
+        { id: '3c', label: 'Society Members', section: 'society-members' },
+        { id: '3d', label: 'Members', section: 'members' },
       ],
     },
     {
@@ -97,10 +121,14 @@ export function AdminPanel() {
         { id: '5', label: 'Nursery and Primary Hero', section: 'nursery-hero' },
         { id: '5a', label: 'Classes Gallery', section: 'content-nursery-classes' },
         { id: '5b', label: 'Learning Activities Gallery', section: 'content-nursery-learning' },
-        { id: '5c', label: 'Extracurricular Gallery', section: 'content-nursery-extracurricular' },
+        { id: '5c', label: 'Extracurricular Activities', section: 'content-nursery-extracurricular' },
         { id: '5d', label: 'About', section: 'nursery-about' },
         { id: '5e', label: 'Principal', section: 'nursery-principal' },
         { id: '5f', label: 'Academic Calendar', section: 'nursery-academic-calendar' },
+        { id: '5g', label: 'Overall Toppers', section: 'nursery-toppers' },
+        { id: '5h', label: 'Teachers', section: 'nursery-teachers' },
+        { id: '5i', label: 'School Statistics', section: 'nursery-statistics' },
+        { id: '5j', label: 'School Information', section: 'nursery-school-information' },
       ],
     },
     {
@@ -110,10 +138,13 @@ export function AdminPanel() {
         { id: '6', label: 'Primary Page Hero', section: 'primary-hero' },
         { id: '6a', label: 'Classes Gallery', section: 'content-primary-classes' },
         { id: '6b', label: 'Learning Activities Gallery', section: 'content-primary-learning' },
-        { id: '6c', label: 'Extracurricular Gallery', section: 'content-primary-extracurricular' },
+        { id: '6c', label: 'Extracurricular Activities', section: 'content-primary-extracurricular' },
         { id: '6d', label: 'About', section: 'primary-about' },
         { id: '6e', label: 'Principal', section: 'primary-principal' },
         { id: '6f', label: 'Academic Calendar', section: 'primary-academic-calendar' },
+        { id: '6g', label: 'Overall Toppers', section: 'primary-toppers' },
+        { id: '6h', label: 'Teachers', section: 'primary-teachers' },
+        { id: '6i', label: 'School Statistics', section: 'primary-statistics' },
       ],
     },
     {
@@ -125,7 +156,6 @@ export function AdminPanel() {
         { id: '7c', label: 'Extracurricular Gallery', section: 'content-hs-extracurricular' },
         { id: '7d', label: 'About', section: 'hs-about' },
         { id: '7e', label: 'Principal', section: 'hs-principal' },
-        { id: '7f', label: 'Academic Calendar', section: 'hs-academic-calendar' },
         { id: '7g', label: 'Courses Offered (Class XI)', section: 'hs-courses' },
         { id: '7h', label: 'Achievers', section: 'hs-achievers' },
         { id: '7i', label: 'Alumni', section: 'hs-alumni' },
@@ -133,6 +163,9 @@ export function AdminPanel() {
         { id: '7k', label: 'Sports Achievements', section: 'hs-sports-achievements' },
         { id: '7l', label: 'Academic Information', section: 'hs-academic-information' },
         { id: '7m', label: 'Clubs', section: 'hs-clubs' },
+        { id: '7n', label: 'Teachers', section: 'hs-teachers' },
+        { id: '7o', label: 'School Statistics', section: 'hs-statistics' },
+        { id: '7p', label: 'School Information', section: 'hs-school-information' },
       ],
     },
     {
@@ -157,6 +190,9 @@ export function AdminPanel() {
       {activeSection === 'leadership' && <LeadershipPhotosManager />}
       {activeSection === 'school-sections' && <SchoolSectionsManager />}
       {activeSection === 'home-image-gallery' && <ImageGalleryManager />}
+      {activeSection === 'school-land-donors' && <SchoolLandDonorsManager />}
+      {activeSection === 'society-members' && <SocietyMembersManager />}
+      {activeSection === 'members' && <MembersManager />}
       {activeSection === 'content-infrastructure' && <InfrastructureGalleryManager />}
       {activeSection === 'hero-3d' && <Hero3DCardsManager />}
       {activeSection === 'nursery-hero' && (
@@ -177,6 +213,12 @@ export function AdminPanel() {
         >
           <NurseryAcademicCalendarManager />
         </Suspense>
+      )}
+      {activeSection === 'nursery-toppers' && (
+        <SchoolOverallToppersManager key="nursery" gradeLevel="nursery" />
+      )}
+      {activeSection === 'primary-toppers' && (
+        <SchoolOverallToppersManager key="primary" gradeLevel="primary" />
       )}
       {activeSection === 'primary-hero' && (
         <SchoolPageHeroManager
@@ -216,9 +258,61 @@ export function AdminPanel() {
       {activeSection === 'campus-life' && <CampusLifeManager />}
       {activeSection === 'primary-about' && <PrimaryAboutManager />}
       {activeSection === 'primary-academic-calendar' && <PrimaryAcademicCalendarManager />}
-      {activeSection === 'hs-academic-calendar' && <HigherSecondaryAcademicCalendarManager />}
       {activeSection === 'hs-courses' && <CoursesOfferedManager />}
       {activeSection === 'hs-principal' && <HigherSecondaryPrincipalManager />}
+      {(activeSection === 'nursery-teachers' ||
+        activeSection === 'primary-teachers' ||
+        activeSection === 'hs-teachers') && (
+        <TeachersManager
+          selectedSection={
+            activeSection === 'nursery-teachers'
+              ? 'nursery'
+              : activeSection === 'primary-teachers'
+                ? 'primary'
+                : 'higher-secondary'
+          }
+          onSectionChange={(section: TeacherSchoolSection) => {
+            if (section === 'nursery') setActiveSection('nursery-teachers');
+            else if (section === 'primary') setActiveSection('primary-teachers');
+            else setActiveSection('hs-teachers');
+          }}
+        />
+      )}
+      {(activeSection === 'nursery-statistics' ||
+        activeSection === 'primary-statistics' ||
+        activeSection === 'hs-statistics') && (
+        <SchoolStatisticsManager
+          selectedSection={
+            activeSection === 'nursery-statistics'
+              ? 'nursery'
+              : activeSection === 'primary-statistics'
+                ? 'primary'
+                : 'higher-secondary'
+          }
+          onSectionChange={(section: SchoolStatSection) => {
+            if (section === 'nursery') setActiveSection('nursery-statistics');
+            else if (section === 'primary') setActiveSection('primary-statistics');
+            else setActiveSection('hs-statistics');
+          }}
+        />
+      )}
+      {(activeSection === 'nursery-school-information' ||
+        activeSection === 'hs-school-information') && (
+        <SchoolInformationManager
+          selectedSection={
+            activeSection === 'nursery-school-information'
+              ? 'nursery'
+              : 'higher-secondary'
+          }
+          onSectionChange={(section: SchoolInfoSectionKey) => {
+            if (section === 'nursery') {
+              setActiveSection('nursery-school-information');
+            } else {
+              setActiveSection('hs-school-information');
+            }
+          }}
+        />
+      )}
     </AdminLayout>
   );
 }

@@ -117,13 +117,34 @@ async def initialize_database() -> None:
     try:
         # Check if admin_users table exists
         admin_users_exists = await table_exists(check_engine, "admin_users")
+        alembic_version_exists = await table_exists(check_engine, "alembic_version")
+        club_photos_exists = await table_exists(check_engine, "club_photos")
+        extracurricular_exists = await table_exists(check_engine, "extracurricular_activities")
+        extracurricular_photos_exists = await table_exists(check_engine, "extracurricular_activity_photos")
+        school_land_donors_exists = await table_exists(check_engine, "school_land_donors")
+        society_members_exists = await table_exists(check_engine, "society_members")
+        school_members_exists = await table_exists(check_engine, "school_members")
+        teachers_exists = await table_exists(check_engine, "teachers")
+        school_stats_exists = await table_exists(check_engine, "school_section_statistics")
 
-        if admin_users_exists:
+        if admin_users_exists and (
+            not alembic_version_exists
+            or (
+                club_photos_exists
+                and extracurricular_exists
+                and extracurricular_photos_exists
+                and school_land_donors_exists
+                and society_members_exists
+                and school_members_exists
+                and teachers_exists
+                and school_stats_exists
+            )
+        ):
             logger.info("Database schema already initialized (admin_users table exists)")
             return
 
-        # Table doesn't exist, run migrations
-        logger.warning("Database schema not initialized, running Alembic migrations...")
+        # Table doesn't exist or pending migrations exist, run migrations
+        logger.warning("Running Alembic migrations to ensure database schema is up to date...")
         await run_alembic_migrations()
 
         # Verify migrations ran successfully

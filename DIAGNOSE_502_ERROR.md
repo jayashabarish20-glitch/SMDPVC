@@ -2,11 +2,16 @@
 
 ## Root Cause Analysis
 
-The HTTP 502 error when attempting to log in indicates that the Vite development proxy cannot establish a connection to the FastAPI backend server. This is typically caused by one of the following:
+The HTTP 502 error when attempting to log in indicates that the Express API proxy cannot establish a connection to the FastAPI backend server. This is typically caused by one of the following:
 
 ### Most Likely Cause: Backend is Not Running
 
-The backend service must be explicitly started. It does not start automatically with the frontend.
+The confirmed cause was that `npm run dev` started the Express/Vite server without
+starting FastAPI. The dev server now starts the local backend automatically when
+its health endpoint is unavailable. Install the backend requirements and ensure
+`backend/.env` is configured before running `npm run dev` from the repository
+root. The manual startup below remains an option when running services
+separately.
 
 **Solution:** Start the backend server manually.
 
@@ -46,7 +51,7 @@ Invoke-RestMethod http://127.0.0.1:8000/api/health
 **If you get connection refused:**
 - Backend is not running - start it using the commands above
 
-### Step 2: Verify Vite Proxy Configuration
+### Step 2: Verify API Proxy Configuration
 
 Check that your frontend is using the correct backend URL:
 
@@ -113,7 +118,8 @@ uvicorn app.main:app --reload
 
 ### Wrong Port Configuration
 
-Verify that the Vite proxy is configured to use port 8000.
+Verify that the Express proxy in `server.mjs` targets port 8000. `vite.config.ts`
+has the matching proxy target for standalone Vite use.
 
 Check `vite.config.ts`:
 

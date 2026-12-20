@@ -1,4 +1,6 @@
 import crypto from "node:crypto";
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import http from "node:http";
 import https from "node:https";
@@ -20,11 +22,13 @@ const storageDirectory = path.resolve(
   process.env.NURSERY_CALENDAR_STORAGE_DIR ||
     path.join(root, ".data", "nursery-academic-calendar")
 );
+const backendDirectory = path.join(root, "backend");
 const metadataPath = path.join(storageDirectory, "current.json");
 const credentialsPath = path.join(storageDirectory, "admin-credentials.json");
 const apiTarget = new URL(
   process.env.SMDPVC_API_PROXY_TARGET || "http://127.0.0.1:8000"
 );
+const localApiHosts = new Set(["127.0.0.1", "localhost", "::1"]);
 const sessions = new Map();
 const loginAttempts = new Map();
 const app = express();
@@ -43,11 +47,113 @@ const upload = multer({
   },
 });
 
+async function getApiHealthStatus() {
+  try {
+    const response = await fetch(new URL("/api/health", apiTarget), {
+      signal: AbortSignal.timeout(1000),
+    });
+    return response.status;
+  } catch {
+    return null;
+  }
+}
+
+async function startLocalApi() {
+  const apiHost = apiTarget.hostname.replace(/^\[|\]$/g, "");
+  if (
+    production ||
+    apiTarget.protocol !== "http:" ||
+    (!localApiHosts.has(apiHost) && !/^127\./.test(apiHost))
+  ) {
+    return null;
+  }
+
+  const existingStatus = await getApiHealthStatus();
+  if (existingStatus === 200) {
+    console.info(`Using the existing FastAPI service on ${apiTarget.host}.`);
+    return null;
+  }
+  if (existingStatus !== null) {
+    throw new Error(
+      `The local API at ${apiTarget.host} responded to its health check with HTTP ${existingStatus}.`
+    );
+  }
+
+  const virtualEnvironmentPython = path.join(
+    backendDirectory,
+    ".venv",
+    process.platform === "win32" ? "Scripts" : "bin",
+    process.platform === "win32" ? "python.exe" : "python"
+  );
+  const python = process.env.SMDPVC_PYTHON ||
+    (existsSync(virtualEnvironmentPython)
+      ? virtualEnvironmentPython
+      : process.platform === "win32"
+        ? "python"
+        : "python3");
+  const port = Number(apiTarget.port || 80);
+  const apiProcess = spawn(
+    python,
+    [
+      "-m",
+      "uvicorn",
+      "app.main:app",
+      "--host",
+      apiHost,
+      "--port",
+      String(port),
+    ],
+    { cwd: backendDirectory, stdio: "inherit", windowsHide: true }
+  );
+  let spawnError;
+  apiProcess.on("error", (error) => {
+    spawnError = error;
+  });
+
+  console.info(
+    `Starting FastAPI with ${python} on ${apiTarget.host}; backend output follows below.`
+  );
+  const healthUrl = new URL("/api/health", apiTarget);
+  const deadline = Date.now() + 60_000;
+  let lastStatus;
+
+  while (Date.now() < deadline) {
+    if (spawnError) {
+      throw new Error(
+        `Could not start FastAPI with "${python}": ${spawnError.message}`
+      );
+    }
+    if (apiProcess.exitCode !== null || apiProcess.signalCode !== null) {
+      throw new Error(
+        `FastAPI exited before becoming healthy (exit code ${apiProcess.exitCode ?? "none"}).`
+      );
+    }
+
+    const status = await getApiHealthStatus();
+    if (status === 200) {
+      console.info(`FastAPI health check passed at ${healthUrl}.`);
+      return apiProcess;
+    }
+    if (status !== null) lastStatus = status;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+
+  apiProcess.kill();
+  throw new Error(
+    `FastAPI did not become healthy within 60 seconds${
+      lastStatus ? ` (last health-check status: HTTP ${lastStatus})` : ""
+    }. Check the backend startup output and backend/.env.`
+  );
+}
+
 app.disable("x-powered-by");
 app.use(express.json({ limit: "16kb" }));
 
-function sendError(response, status, message) {
-  response.status(status).json({ error: message });
+function sendError(response, status, message, code) {
+  response.status(status).json({
+    error: message,
+    ...(code ? { code } : {}),
+  });
 }
 
 function proxyApiRequest(request, response) {
@@ -82,12 +188,17 @@ function proxyApiRequest(request, response) {
   );
 
   proxyRequest.on("error", (error) => {
-    console.error("Admin API proxy request failed:", error);
+    const code = typeof error.code === "string" ? error.code : "UNKNOWN";
+    const pathname = new URL(request.originalUrl, "http://localhost").pathname;
+    console.error(
+      `Admin API proxy request failed (${request.method} ${pathname}, ${apiTarget.host}, ${code}):`,
+      error
+    );
     if (response.headersSent) {
       response.destroy(error);
       return;
     }
-    sendError(response, 502, "The admin API is unavailable.");
+    sendError(response, 502, "The admin API is unavailable.", code);
   });
   request.on("aborted", () => proxyRequest.destroy());
 
@@ -579,6 +690,8 @@ app.delete(
 
 app.use("/api", proxyApiRequest);
 
+const apiProcess = await startLocalApi();
+
 if (production) {
   const distDirectory = path.join(root, "dist");
   app.use(express.static(distDirectory));
@@ -608,8 +721,26 @@ app.use((error, _request, response, _next) => {
 
 await initializeAdminPassword();
 const port = Number(process.env.PORT || 5173);
-app.listen(port, "0.0.0.0", () => {
+const httpServer = app.listen(port, "0.0.0.0", () => {
   console.info(
     `SMDPVC ${production ? "production" : "development"} server listening on port ${port}.`
   );
+});
+
+let shuttingDown = false;
+function shutdown() {
+  shuttingDown = true;
+  httpServer.close();
+  if (apiProcess && apiProcess.exitCode === null) apiProcess.kill();
+}
+
+process.once("SIGINT", shutdown);
+process.once("SIGTERM", shutdown);
+apiProcess?.once("exit", (code, signal) => {
+  if (shuttingDown) return;
+  console.error(
+    `FastAPI exited unexpectedly (exit code ${code ?? "none"}, signal ${signal ?? "none"}).`
+  );
+  httpServer.close();
+  process.exitCode = code || 1;
 });

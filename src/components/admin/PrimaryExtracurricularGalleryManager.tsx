@@ -1,16 +1,13 @@
-import { KeyedGalleryManager } from './KeyedGalleryManager';
-import { GALLERY_KEYS } from '../../hooks/useKeyedGallery';
+import { ExtracurricularActivitiesManager } from "./ExtracurricularActivitiesManager";
 
 export function PrimaryExtracurricularGalleryManager() {
   return (
-    <KeyedGalleryManager
-      configKey={GALLERY_KEYS.primaryExtracurricular}
+    <ExtracurricularActivitiesManager
+      pageScope="primary"
       badge="PRIMARY PAGE"
-      title="Primary – Extracurricular Gallery"
-      headerDescription="Upload and manage photographs for the Extracurricular section of the Primary page. Add a gallery description that appears below all photographs."
-      galleryName="Extracurricular"
-      pageName="Primary"
-      altLabel="Primary Extracurricular"
+      title="Primary – Extracurricular Activities"
+      description="Create and manage Primary extracurricular activities with custom names, descriptions, cover photos, ordering, visibility status, and independent multi-photo galleries."
+      pageLabel="Primary"
     />
   );
 }

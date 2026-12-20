@@ -87,7 +87,23 @@ class Media(UUIDPrimaryKey, TimestampMixin, Base):
         back_populates="media"
     )
     clubs: Mapped[list["Club"]] = relationship(back_populates="media")
+    club_photos: Mapped[list["ClubPhoto"]] = relationship(back_populates="media")
+    extracurricular_activity_covers: Mapped[list["ExtracurricularActivity"]] = relationship(
+        back_populates="cover_media"
+    )
+    extracurricular_activity_photos: Mapped[list["ExtracurricularActivityPhoto"]] = relationship(
+        back_populates="media"
+    )
     home_gallery_items: Mapped[list["HomeGalleryItem"]] = relationship(
+        back_populates="media"
+    )
+    school_land_donors: Mapped[list["SchoolLandDonor"]] = relationship(
+        back_populates="media"
+    )
+    society_members: Mapped[list["SocietyMember"]] = relationship(
+        back_populates="media"
+    )
+    teachers: Mapped[list["Teacher"]] = relationship(
         back_populates="media"
     )
 

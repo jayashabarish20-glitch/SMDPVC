@@ -16,6 +16,8 @@ export interface TopperData {
   score: string;
   stream: string;
   subject: string | null;
+  class_name: string | null;
+  section: string | null;
   rank: number | null;
   achievement: string | null;
   centums_scored: number;

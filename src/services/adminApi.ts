@@ -55,7 +55,12 @@ class AdminApiClient {
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
         const errorMessage =
-          errorData.detail || errorData.message || `Request failed with status ${response.status}`;
+          errorData.detail ||
+          errorData.message ||
+          (errorData.error && errorData.code
+            ? `${errorData.error} (${errorData.code})`
+            : errorData.error) ||
+          `Request failed with status ${response.status}`;
         throw new Error(errorMessage);
       }
 

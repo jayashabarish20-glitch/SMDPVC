@@ -64,7 +64,15 @@ batch mode. To roll back one migration:
 alembic downgrade -1
 ```
 
-Start the API:
+After installing the backend dependencies, run `npm run dev` from the
+repository root to start the local FastAPI service and the Express/Vite
+development server together. The development server reuses FastAPI if its
+health check already responds; otherwise it starts FastAPI on the configured
+local API target (default `127.0.0.1:8000`). It uses `backend/.venv` when
+available, or `python` on Windows (`python3` elsewhere). Set `SMDPVC_PYTHON` to
+override the Python executable.
+
+To start the API independently:
 
 ```powershell
 uvicorn app.main:app --reload

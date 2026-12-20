@@ -61,11 +61,6 @@ export function About() {
               <p className="mt-3 text-sm leading-relaxed text-school-muted sm:text-base">
                 {statement.description}
               </p>
-              {statement.isDemo && (
-                <p className="mt-5 border-t border-school-navy/10 pt-4 text-[10px] font-bold uppercase tracking-[0.15em] text-school-gold-hover">
-                  Editable demo copy — replace with the school-approved statement
-                </p>
-              )}
             </motion.article>
           ))}
         </div>

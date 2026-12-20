@@ -24,7 +24,6 @@ export const GALLERY_KEYS = {
 export const CALENDAR_KEYS = {
   nursery: "academic-calendar.nursery",
   primary: "academic-calendar.primary",
-  higherSecondary: "academic-calendar.higher-secondary",
 } as const;
 
 interface Options {

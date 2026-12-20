@@ -344,7 +344,8 @@ async def load_public_documents(session: AsyncSession) -> list[KnowledgeDoc]:
                 latest[config.config_key.split(".", 1)[1]] = _media_url(config.media)  # ordered: last wins
         out = []
         for level, url in latest.items():
-            if level in PAGES and url:
+            # Only Nursery and Primary expose an Academic Calendar section on the public site.
+            if level in {"nursery", "primary"} and url:
                 name = PAGES[level][0]
                 out.append(doc(f"{name} Academic Calendar", level, "calendar", "Academic Calendar",
                                f"The {name} academic calendar is published as a document. Document link: {url}",

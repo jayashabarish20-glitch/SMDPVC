@@ -51,14 +51,12 @@ export function Contact() {
             <h3 className="mt-3 font-serif text-2xl font-bold text-white">
               {schoolContact.schoolName}
             </h3>
-            <p className="mt-2 text-sm leading-relaxed text-white/65">
-              Contact details will be added after they are confirmed by the school.
-            </p>
 
+            {hasContactDetails ? (
             <div className="mt-7 space-y-5">
-              <ContactRow icon="pin" label="Postal address">
-                {schoolContact.address ? (
-                  schoolContact.mapsUrl ? (
+              {schoolContact.address && (
+                <ContactRow icon="pin" label="Postal address">
+                  {schoolContact.mapsUrl ? (
                     <a
                       href={schoolContact.mapsUrl}
                       target="_blank"
@@ -71,16 +69,12 @@ export function Contact() {
                     <p className="text-sm leading-relaxed text-white/85">
                       {schoolContact.address}
                     </p>
-                  )
-                ) : (
-                  <p className="text-sm leading-relaxed text-white/55">
-                    Address to be confirmed
-                  </p>
-                )}
-              </ContactRow>
+                  )}
+                </ContactRow>
+              )}
 
-              <ContactRow icon="phone" label="Phone">
-                {schoolContact.phoneNumbers.length ? (
+              {schoolContact.phoneNumbers.length > 0 && (
+                <ContactRow icon="phone" label="Phone">
                   <div className="space-y-1">
                     {schoolContact.phoneNumbers.map((contact) => (
                       <a
@@ -92,13 +86,11 @@ export function Contact() {
                       </a>
                     ))}
                   </div>
-                ) : (
-                  <p className="text-sm text-white/55">Phone number to be confirmed</p>
-                )}
-              </ContactRow>
+                </ContactRow>
+              )}
 
-              <ContactRow icon="mail" label="Email">
-                {schoolContact.emailAddresses.length ? (
+              {schoolContact.emailAddresses.length > 0 && (
+                <ContactRow icon="mail" label="Email">
                   <div className="space-y-1 break-all">
                     {schoolContact.emailAddresses.map((contact) => (
                       <a
@@ -110,10 +102,8 @@ export function Contact() {
                       </a>
                     ))}
                   </div>
-                ) : (
-                  <p className="text-sm text-white/55">Email address to be confirmed</p>
-                )}
-              </ContactRow>
+                </ContactRow>
+              )}
 
               {(schoolContact.website || schoolContact.workingHours) && (
                 <ContactRow icon="compass" label="More information">
@@ -133,6 +123,11 @@ export function Contact() {
                 </ContactRow>
               )}
             </div>
+            ) : (
+              <p className="mt-4 text-sm leading-relaxed text-white/65">
+                Contact details are not available yet.
+              </p>
+            )}
           </motion.div>
 
           <motion.div
@@ -158,10 +153,6 @@ export function Contact() {
                 <h3 className="mt-5 font-serif text-xl font-bold text-white">
                   School Location
                 </h3>
-                <p className="mt-2 max-w-sm text-sm leading-relaxed text-white/60">
-                  A map preview and directions will appear here when the school's
-                  address and map location are verified.
-                </p>
               </div>
             )}
 
@@ -182,11 +173,7 @@ export function Contact() {
           </motion.div>
         </div>
 
-        {!hasContactDetails && (
-          <p className="mt-5 text-center text-[10px] font-medium uppercase tracking-[0.15em] text-white/40">
-            Contact fields are editable in the homepage content data and are intentionally unfilled until verified.
-          </p>
-        )}
+        
       </div>
     </section>
   );

@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from app.schemas.base import EntityRead, Schema
 from app.schemas.media import MediaRead
@@ -431,20 +431,69 @@ class AcademicInformationRead(EntityRead):
     media: MediaRead | None = None
 
 
+class ClubPhotoItemInput(Schema):
+    media_id: UUID
+    alt_text: str | None = Field(default=None, max_length=500)
+
+
+class ClubPhotoRead(EntityRead):
+    club_id: UUID
+    media_id: UUID
+    alt_text: str | None = None
+    display_order: int
+    media: MediaRead
+
+
+class ClubAddPhotosRequest(Schema):
+    photos: list[ClubPhotoItemInput] = Field(min_length=1, max_length=100)
+
+
+class ClubPhotoUpdate(Schema):
+    media_id: UUID | None = None
+    alt_text: str | None = Field(default=None, max_length=500)
+
+
+class ClubReorderPhotosRequest(Schema):
+    photo_ids: list[UUID]
+
+
+class ClubReorderRequest(Schema):
+    ids: list[UUID] = Field(min_length=1, max_length=500)
+
+
 class ClubCreate(Schema):
     name: str = Field(min_length=1, max_length=200)
-    description: str = ""
-    display_order: int = Field(default=0, ge=0)
+    description: str = Field(default="", max_length=4000)
+    display_order: int | None = Field(default=None, ge=0)
     is_active: bool = True
-    media_id: UUID | None = None
+    media_id: UUID
+    photos: list[ClubPhotoItemInput] = Field(default_factory=list, max_length=100)
+
+    @field_validator("name")
+    @classmethod
+    def _strip_name(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Club name cannot be empty")
+        return cleaned
 
 
 class ClubUpdate(Schema):
     name: str | None = Field(default=None, min_length=1, max_length=200)
-    description: str | None = None
+    description: str | None = Field(default=None, max_length=4000)
     display_order: int | None = Field(default=None, ge=0)
     is_active: bool | None = None
     media_id: UUID | None = None
+
+    @field_validator("name")
+    @classmethod
+    def _strip_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Club name cannot be empty")
+        return cleaned
 
 
 class ClubRead(EntityRead):
@@ -452,8 +501,9 @@ class ClubRead(EntityRead):
     description: str
     display_order: int
     is_active: bool
-    media_id: UUID | None
+    media_id: UUID | None = None
     media: MediaRead | None = None
+    photos: list[ClubPhotoRead] = Field(default_factory=list)
 
 
 class HomeGalleryItemCreate(Schema):
@@ -494,8 +544,14 @@ __all__ = [
     "AnnouncementCreate",
     "AnnouncementRead",
     "AnnouncementUpdate",
+    "ClubAddPhotosRequest",
     "ClubCreate",
+    "ClubPhotoItemInput",
+    "ClubPhotoRead",
+    "ClubPhotoUpdate",
     "ClubRead",
+    "ClubReorderPhotosRequest",
+    "ClubReorderRequest",
     "ClubUpdate",
     "ContentItemCreate",
     "ContentItemRead",
