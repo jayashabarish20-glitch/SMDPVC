@@ -9,6 +9,10 @@ from sqlalchemy.orm import selectinload
 from app.models.content_record import ContentRecord, ContentRecordMedia
 from app.models.media import Media
 from app.schemas.content_record import ContentRecordUpsert
+from app.services.school_information_seed import (
+    SCHOOL_INFO_RECORD_KEYS,
+    validate_school_information_payload,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +68,12 @@ async def upsert_record(
     data: ContentRecordUpsert,
 ) -> ContentRecord:
     """Create or replace a record's payload and media links in one transaction."""
+    if record_key in set(SCHOOL_INFO_RECORD_KEYS.values()) | {"school-info.primary"}:
+        try:
+            validate_school_information_payload(data.payload)
+        except ValueError as exc:
+            raise ContentRecordValidationError(str(exc)) from exc
+
     media_ids = {link.media_id for link in data.media}
     if len(media_ids) != len(data.media):
         raise ContentRecordValidationError("The same media item appears more than once")

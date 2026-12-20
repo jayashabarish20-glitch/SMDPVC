@@ -120,7 +120,7 @@ export function Admissions() {
 
             <button
               type="submit"
-              className="inline-flex w-full items-center justify-center gap-2.5 rounded-full bg-gradient-to-r from-school-gold-light via-school-gold to-school-gold-hover py-4 text-sm font-bold text-school-navy shadow-[0_10px_25px_rgba(197,160,70,0.3)] transition-all duration-300 hover:scale-[1.01] active:scale-98"
+              className="inline-flex w-full items-center justify-center gap-2.5 rounded-full bg-gradient-to-r from-school-gold-light via-school-gold to-school-gold-hover py-4 text-sm font-bold text-school-navy shadow-[0_10px_25px_rgba(154,112,24,0.3)] transition-all duration-300 hover:scale-[1.01] active:scale-98"
             >
               Submit Enquiry
               <Icon name="arrow" className="h-4 w-4" />

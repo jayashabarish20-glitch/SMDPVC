@@ -135,6 +135,20 @@ export function Header({ page, branding }: HeaderProps) {
     setMenuOpen(false);
   };
 
+  const handleDesktopNavClick = (
+    event: React.MouseEvent<HTMLAnchorElement>,
+    href: string,
+    id: string,
+  ) => {
+    if (!href.startsWith("#")) return;
+    event.preventDefault();
+    const targetId = href.slice(1) || id;
+    if (window.location.hash !== `#${targetId}`) {
+      window.history.replaceState(null, "", `#${targetId}`);
+    }
+    scrollToSection(targetId);
+  };
+
   const handleMobileNavClick = (
     event: React.MouseEvent<HTMLAnchorElement>,
     href: string,
@@ -142,14 +156,13 @@ export function Header({ page, branding }: HeaderProps) {
   ) => {
     setMenuOpen(false);
 
-    if (window.history.state?.mobileMenu) {
-      window.history.back();
-    }
-
     if (href.startsWith("#")) {
       event.preventDefault();
       const targetId = href.slice(1) || id;
-      if (window.location.hash !== "#" + targetId) {
+      if (
+        window.history.state?.mobileMenu ||
+        window.location.hash !== "#" + targetId
+      ) {
         window.history.replaceState(null, "", "#" + targetId);
       }
       setTimeout(() => {
@@ -186,7 +199,7 @@ export function Header({ page, branding }: HeaderProps) {
                 href="/"
                 className="group flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3.5 md:gap-4 lg:flex-initial"
                 aria-label={`${branding.fullName} home`}
-                onClick={closeMenu}
+                onClick={() => setMenuOpen(false)}
               >
                 <img
                   src={schoolLogo}
@@ -222,6 +235,7 @@ export function Header({ page, branding }: HeaderProps) {
                       key={item.id}
                       href={item.href}
                       aria-current={isActive ? "location" : undefined}
+                      onClick={(e) => handleDesktopNavClick(e, item.href, item.id)}
                       className={`whitespace-nowrap rounded-full px-2.5 py-1.5 text-xs font-semibold leading-normal transition-all duration-200 xl:px-3.5 xl:py-2 xl:text-[13.5px] 2xl:px-4.5 2xl:text-sm ${
                         scrolled
                           ? isActive
@@ -289,7 +303,7 @@ export function Header({ page, branding }: HeaderProps) {
                 href="/"
                 className="group flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3.5 md:gap-4 lg:flex-initial"
                 aria-label={`${branding.fullName} home`}
-                onClick={closeMenu}
+                onClick={() => setMenuOpen(false)}
               >
                 <img
                   src={schoolLogo}
@@ -388,6 +402,7 @@ export function Header({ page, branding }: HeaderProps) {
                       key={item.id}
                       href={item.href}
                       aria-current={isActive ? "location" : undefined}
+                      onClick={(e) => handleDesktopNavClick(e, item.href, item.id)}
                       className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs xl:text-[13px] 2xl:text-sm font-semibold leading-normal transition-all duration-200 ${
                         scrolled
                           ? isActive

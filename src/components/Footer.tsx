@@ -32,10 +32,6 @@ export function Footer() {
                 </p>
               </div>
             </div>
-            <p className="mt-5 max-w-sm text-xs leading-relaxed text-white/55 break-words">
-              School information and contact details can be added here after
-              confirmation by the school.
-            </p>
           </div>
 
           <div className="min-w-0">

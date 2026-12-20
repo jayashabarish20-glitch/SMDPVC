@@ -202,12 +202,6 @@ export const schoolPageContent = {
         detail: schoolApprovedNote,
       },
       {
-        id: "higher-secondary-academic-calendar",
-        title: "Academic Calendar",
-        content: "Approved academic calendar to be supplied, if applicable.",
-        detail: schoolApprovedNote,
-      },
-      {
         id: "higher-secondary-extracurricular",
         title: "Extracurricular Activities",
         content: "Verified extracurricular information to be supplied, if applicable.",
@@ -221,20 +215,17 @@ export const heroSlides = [
   {
     badge: "Welcome",
     title: "A Place to Learn, Grow & Discover",
-    description:
-      "Explore the learning journey at SMDPVC. Add a verified school introduction here.",
+    description: "Explore the learning journey at SMDPVC.",
   },
   {
     badge: "Learning",
     title: "Curiosity Opens New Possibilities",
-    description:
-      "Share the school's learning approach and opportunities here, using verified information.",
+    description: "",
   },
   {
     badge: "Community",
     title: "Growing Together, Every Day",
-    description:
-      "Add a verified message about the school community and student experience here.",
+    description: "",
   },
 ];
 
@@ -262,9 +253,11 @@ export const campusImages: {
 export const navItems = [
   { label: "Home", id: "home" },
   { label: "Our Foundation", id: "foundation" },
+  { label: "Land Donors", id: "land-donors" },
   { label: "Leadership", id: "leadership" },
   { label: "School Sections", id: "school-sections" },
   { label: "Cultural Fest", id: "image-gallery" },
+  { label: "Enquiry", id: "enquiry" },
 ];
 
 export const streams = [

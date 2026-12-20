@@ -2,13 +2,18 @@
 
 ## Executive Summary
 
-The HTTP 502 "Bad Gateway" error when attempting to log in indicates that the Vite development proxy cannot communicate with the FastAPI backend server. This is typically caused by the backend not running, but can also be caused by configuration issues or startup failures.
+The HTTP 502 "Bad Gateway" error when attempting to log in indicates that the Express API proxy cannot communicate with the FastAPI backend server. This is typically caused by the backend not running, but can also be caused by configuration issues or startup failures.
+
+**Updated fix:** `npm run dev` now starts the local FastAPI backend when it is
+not already healthy, then starts the Express/Vite frontend. Install backend
+dependencies first; no separate backend terminal is needed for the normal local
+workflow. Manual startup below remains available.
 
 ---
 
 ## Quick Fix (95% of Cases)
 
-**The backend is not running. Start it now:**
+**For manual separate-service startup, start the backend:**
 
 ```powershell
 # 1. Open PowerShell in the backend directory
@@ -166,7 +171,7 @@ Get-Process -Id (Get-NetTCPConnection -LocalPort 8000).OwningProcess
 uvicorn app.main:app --reload --port 8001
 ```
 
-**Then set environment variable for Vite proxy:**
+**Then set the API proxy target:**
 
 ```powershell
 # In PowerShell where you'll run frontend:

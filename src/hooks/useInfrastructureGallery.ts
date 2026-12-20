@@ -2,17 +2,24 @@ import { useCallback, useEffect, useState } from "react";
 import {
   fetchAdminInfrastructure,
   fetchPublicInfrastructure,
-  type InfrastructureContent,
+  type InfrastructureOverview,
 } from "../services/infrastructureContentApi";
 
-const EMPTY: InfrastructureContent = { photos: [], description: "" };
+const EMPTY_OVERVIEW: InfrastructureOverview = {
+  classes: {
+    id: null,
+    title: "Classes",
+    description: "",
+    photos: [],
+  },
+  laboratories: [],
+};
 
 /**
- * Loads Infrastructure gallery content from the backend.
- * `mode` selects the admin (authenticated) or public endpoints.
+ * Loads dynamic Infrastructure data (Classes and Laboratories) from FastAPI.
  */
 export function useInfrastructureGallery(mode: "public" | "admin" = "public") {
-  const [content, setContent] = useState<InfrastructureContent>(EMPTY);
+  const [data, setData] = useState<InfrastructureOverview>(EMPTY_OVERVIEW);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -23,12 +30,14 @@ export function useInfrastructureGallery(mode: "public" | "admin" = "public") {
         mode === "admin"
           ? await fetchAdminInfrastructure()
           : await fetchPublicInfrastructure();
-      setContent(next);
+      setData(next);
       setError(null);
     } catch (cause) {
-      console.error("Failed to load infrastructure gallery:", cause);
+      console.error("Failed to load infrastructure:", cause);
       setError(
-        cause instanceof Error ? cause.message : "Unable to load the infrastructure gallery.",
+        cause instanceof Error
+          ? cause.message
+          : "Unable to load infrastructure information.",
       );
     } finally {
       setIsLoading(false);
@@ -39,5 +48,11 @@ export function useInfrastructureGallery(mode: "public" | "admin" = "public") {
     void reload();
   }, [reload]);
 
-  return { ...content, isLoading, error, reload };
+  return {
+    classes: data.classes,
+    laboratories: data.laboratories,
+    isLoading,
+    error,
+    reload,
+  };
 }

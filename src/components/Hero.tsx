@@ -36,13 +36,10 @@ function GalleryImage({ src, alt, className }: GalleryImageProps) {
   return (
     <div
       role="img"
-      aria-label={`${alt}; school-approved image to be added`}
-      className={`${className} flex flex-col items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-school-cream-alt to-white p-3 text-center`}
+      aria-label={alt}
+      className={`${className} flex items-center justify-center rounded-xl bg-gradient-to-br from-school-cream-alt to-white p-3 text-center`}
     >
       <Icon name="book" className="h-7 w-7 text-school-gold" />
-      <span className="text-[9px] font-bold uppercase tracking-[0.12em] text-school-navy/65">
-        School-approved image to be added
-      </span>
     </div>
   );
 }
@@ -298,18 +295,20 @@ export function Hero({ pageHero, pageTitle, heroPhotoKey = HOME_HERO_KEY }: Hero
                 {currentSlide.title}
               </h1>
 
-              <motion.p
-                initial={shouldReduceMotion ? false : { opacity: 0, x: -16 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{
-                  duration: 0.55,
-                  delay: shouldReduceMotion ? 0 : activeSlide === 0 ? 2.35 : 0.22,
-                  ease: [0.16, 1, 0.3, 1],
-                }}
-                className="mt-5 max-w-2xl text-base font-normal leading-relaxed text-white/80 sm:text-lg"
-              >
-                {currentSlide.description}
-              </motion.p>
+              {currentSlide.description && (
+                <motion.p
+                  initial={shouldReduceMotion ? false : { opacity: 0, x: -16 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{
+                    duration: 0.55,
+                    delay: shouldReduceMotion ? 0 : activeSlide === 0 ? 2.35 : 0.22,
+                    ease: [0.16, 1, 0.3, 1],
+                  }}
+                  className="mt-5 max-w-2xl text-base font-normal leading-relaxed text-white/80 sm:text-lg"
+                >
+                  {currentSlide.description}
+                </motion.p>
+              )}
             </motion.div>
           </AnimatePresence>
 
@@ -329,7 +328,7 @@ export function Hero({ pageHero, pageTitle, heroPhotoKey = HOME_HERO_KEY }: Hero
               whileTap={{ scale: 0.96 }}
               transition={{ duration: 0.15 }}
               onClick={() => scrollToSection(pageHero?.firstSectionId ?? "enquiry")}
-              className="group inline-flex items-center gap-2.5 rounded-full bg-gradient-to-r from-school-gold-light via-school-gold to-school-gold-hover px-7 py-3.5 text-sm font-bold text-school-navy shadow-[0_10px_25px_rgba(197,160,70,0.35)] transition-shadow hover:shadow-[0_14px_30px_rgba(197,160,70,0.45)]"
+              className="group inline-flex items-center gap-2.5 rounded-full bg-gradient-to-r from-school-gold-light via-school-gold to-school-gold-hover px-7 py-3.5 text-sm font-bold text-school-navy shadow-[0_10px_25px_rgba(154,112,24,0.35)] transition-shadow hover:shadow-[0_14px_30px_rgba(154,112,24,0.45)]"
             >
               {pageHero ? `Explore ${pageTitle}` : "Make an Enquiry"}
               <Icon name="arrow" className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />

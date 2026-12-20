@@ -1,6 +1,7 @@
 from typing import Annotated
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
@@ -11,8 +12,15 @@ from app.models.content_record import ContentRecord
 from app.models.media import Media, PhotoConfiguration
 from app.schemas.content import ContentItemRead, LeadershipProfileRead, AboutSectionRead, TopperRead, AchievementRead, AlumniRead, SportRead, SportsAchievementPhotoRead, AcademicInformationRead, ClubRead, HomeGalleryItemRead
 from app.schemas.content_record import ContentRecordRead
+from app.schemas.extracurricular import ExtracurricularActivityRead, PageScope
+from app.schemas.infrastructure import InfrastructureOverviewRead
 from app.schemas.media import PhotoConfigurationRead
-from app.services import content_item_service, content_record_service
+from app.schemas.school_land_donors import SchoolLandDonorPublicRead
+from app.schemas.school_members import SchoolMemberPublicRead
+from app.schemas.school_statistics import SchoolStatSection, SchoolStatisticsPublicRead
+from app.schemas.society_members import SocietyMemberPublicRead
+from app.schemas.teachers import TeacherPublicRead, TeacherSchoolSection
+from app.services import clubs_service, content_item_service, content_record_service, extracurricular_service, infrastructure_service, school_land_donor_service, school_member_service, school_statistics_service, society_member_service, teacher_service, topper_service
 
 router = APIRouter(prefix="/public", tags=["public"])
 DatabaseSession = Annotated[AsyncSession, Depends(get_db)]
@@ -102,8 +110,10 @@ async def get_public_about_section(
 )
 async def get_public_content_record(
     record_key: str,
+    response: Response,
     session: DatabaseSession,
 ) -> ContentRecord | None:
+    response.headers["Cache-Control"] = "no-store"
     return await content_record_service.get_record(session, record_key, public=True)
 
 
@@ -112,22 +122,11 @@ async def list_public_toppers(
     session: DatabaseSession,
     grade_level: Annotated[str | None, Query(max_length=32)] = None,
 ) -> list[Topper]:
-    query = select(Topper).options(joinedload(Topper.media)).where(Topper.is_published.is_(True))
-    if grade_level:
-        query = query.where(Topper.grade_level == grade_level)
-    query = query.order_by(
-        Topper.grade_level,
-        Topper.display_order,
-        Topper.created_at,
+    return await topper_service.list_toppers(
+        session,
+        grade_level=grade_level,
+        published_only=True,
     )
-    result = await session.scalars(query)
-    toppers = list(result.unique().all())
-    for topper in toppers:
-        if topper.media is not None and topper.media.deletion_pending:
-            topper.media = None
-            topper.media_id = None
-    session.expunge_all()
-    return toppers
 
 
 @router.get("/achievements", response_model=list[AchievementRead])
@@ -225,19 +224,21 @@ async def list_public_academic_information(
 @router.get("/clubs", response_model=list[ClubRead])
 async def list_public_clubs(
     session: DatabaseSession,
-) -> list[Club]:
-    """List active clubs."""
-    query = select(Club).options(joinedload(Club.media)).where(Club.is_active.is_(True))
-    query = query.order_by(Club.display_order, Club.created_at.desc())
-    result = await session.scalars(query)
-    clubs_list = list(result.unique().all())
-    # Clean up deletion pending media
-    for club in clubs_list:
-        if club.media is not None and club.media.deletion_pending:
-            club.media = None
-            club.media_id = None
-    session.expunge_all()
-    return clubs_list
+) -> list[ClubRead]:
+    """List active clubs with cover and gallery photos."""
+    return await clubs_service.list_clubs(session, is_active_only=True)
+
+
+@router.get("/clubs/{club_id}", response_model=ClubRead)
+async def get_public_club(
+    club_id: UUID,
+    session: DatabaseSession,
+) -> ClubRead:
+    """Get a specific active club and its ordered gallery photos."""
+    try:
+        return await clubs_service.get_club(session, club_id, is_active_only=True)
+    except clubs_service.ClubNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @router.get("/gallery", response_model=list[HomeGalleryItemRead])
@@ -259,4 +260,119 @@ async def list_public_gallery(
             item.media_id = None
     session.expunge_all()
     return items_list
+
+
+@router.get("/infrastructure", response_model=InfrastructureOverviewRead)
+async def get_public_infrastructure(
+    session: DatabaseSession,
+) -> dict:
+    """Return Infrastructure Classes and Laboratories with ordered photos."""
+    return await infrastructure_service.get_infrastructure_overview(
+        session,
+        public=True,
+    )
+
+
+@router.get(
+    "/extracurricular-activities",
+    response_model=list[ExtracurricularActivityRead],
+)
+async def list_public_extracurricular_activities(
+    session: DatabaseSession,
+    page_scope: Annotated[PageScope, Query()],
+) -> list[ExtracurricularActivityRead]:
+    """List active extracurricular activities for Nursery or Primary."""
+    return await extracurricular_service.list_activities(
+        session,
+        page_scope,
+        is_active_only=True,
+    )
+
+
+@router.get(
+    "/extracurricular-activities/{page_scope}/{activity_id}",
+    response_model=ExtracurricularActivityRead,
+)
+async def get_public_extracurricular_activity(
+    page_scope: PageScope,
+    activity_id: UUID,
+    session: DatabaseSession,
+) -> ExtracurricularActivityRead:
+    """Get a single active Nursery or Primary extracurricular activity and its gallery."""
+    try:
+        return await extracurricular_service.get_activity(
+            session,
+            page_scope,
+            activity_id,
+            is_active_only=True,
+        )
+    except extracurricular_service.ExtracurricularNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.get(
+    "/school-land-donors",
+    response_model=list[SchoolLandDonorPublicRead],
+)
+async def list_public_school_land_donors(
+    response: Response,
+    session: DatabaseSession,
+) -> list[SchoolLandDonorPublicRead]:
+    """List active School Land Donors ordered by Admin-saved display order."""
+    response.headers["Cache-Control"] = "no-store"
+    return await school_land_donor_service.list_public_donors(session)
+
+
+@router.get(
+    "/teachers",
+    response_model=list[TeacherPublicRead],
+)
+async def list_public_teachers(
+    response: Response,
+    session: DatabaseSession,
+    school_section: Annotated[TeacherSchoolSection, Query()],
+) -> list[TeacherPublicRead]:
+    """List active teachers scoped to Nursery and Primary, Primary, or Higher Secondary."""
+    response.headers["Cache-Control"] = "no-store"
+    return await teacher_service.list_public_teachers(session, school_section)
+
+
+@router.get(
+    "/school-statistics",
+    response_model=SchoolStatisticsPublicRead | None,
+)
+async def get_public_school_statistics(
+    response: Response,
+    session: DatabaseSession,
+    school_section: Annotated[SchoolStatSection, Query()],
+) -> SchoolStatisticsPublicRead | None:
+    """Get configured statistics for Nursery and Primary, Primary, or Higher Secondary."""
+    response.headers["Cache-Control"] = "no-store"
+    return await school_statistics_service.get_public_statistics(session, school_section)
+
+
+@router.get(
+    "/society-members",
+    response_model=list[SocietyMemberPublicRead],
+)
+async def list_public_society_members(
+    response: Response,
+    session: DatabaseSession,
+) -> list[SocietyMemberPublicRead]:
+    """List active Society Members ordered by Admin-saved display order."""
+    response.headers["Cache-Control"] = "no-store"
+    return await society_member_service.list_public_members(session)
+
+
+@router.get(
+    "/members",
+    response_model=list[SchoolMemberPublicRead],
+)
+async def list_public_members(
+    response: Response,
+    session: DatabaseSession,
+) -> list[SchoolMemberPublicRead]:
+    """List active Members ordered by Admin-saved display order."""
+    response.headers["Cache-Control"] = "no-store"
+    return await school_member_service.list_public_members(session)
 

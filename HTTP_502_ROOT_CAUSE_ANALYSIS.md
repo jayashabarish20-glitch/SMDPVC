@@ -2,7 +2,12 @@
 
 ## ROOT CAUSE: Backend Server is Not Running
 
-The HTTP 502 "Bad Gateway" error when attempting admin login is caused by **the FastAPI backend server not running** while the Vite development proxy tries to forward requests to it.
+The HTTP 502 "Bad Gateway" error when attempting admin login was caused by **the FastAPI backend server not running** while the Express API proxy tried to forward requests to it.
+
+The confirmed local issue was that `npm run dev` started only the frontend
+server. It now starts FastAPI automatically when the configured local API
+health check is unavailable. Install backend dependencies and restart an
+existing `npm run dev` process to use this fix.
 
 ---
 
@@ -10,7 +15,7 @@ The HTTP 502 "Bad Gateway" error when attempting admin login is caused by **the 
 
 ### Frontend Configuration ✅
 - **Frontend API base URL:** `/api` (correctly configured in `src/services/adminApi.ts`)
-- **Vite proxy configuration:** `vite.config.ts` correctly proxies `/api` to `http://127.0.0.1:8000`
+- **Express proxy configuration:** `server.mjs` correctly proxies `/api` to `http://127.0.0.1:8000`
 - **Frontend error handling:** Properly catches and displays errors
 
 ### Backend Configuration ✅
@@ -59,7 +64,7 @@ Vite Dev Server (port 5173)
 ```
 
 **If the backend is not running:**
-- Vite proxy tries to connect to `http://127.0.0.1:8000`
+- Express proxy tries to connect to `http://127.0.0.1:8000`
 - Connection fails (nothing is listening on that port)
 - Vite returns HTTP 502 to browser
 - Login request fails
@@ -170,7 +175,7 @@ Invoke-RestMethod `
 - AuthContext provider
 - AdminApiClient
 - API error handling
-- Vite proxy configuration
+- Express proxy configuration
 
 ✅ **Backend**
 - FastAPI app initialization
@@ -200,7 +205,7 @@ Invoke-RestMethod `
 1. **Don't forget to start the backend** - Vite only proxies requests, it doesn't run the backend
 2. **Don't use the same terminal** - Use separate terminals for backend and frontend so you can see both outputs
 3. **Don't skip migrations** - Run `alembic upgrade head` before first startup
-4. **Don't modify code** - The authentication system is correct; starting the backend is the fix
+4. **Don't change the auth flow** - The authentication system is correct; the backend must be available
 5. **Don't hardcode credentials** - Credentials come from `backend/.env`
 
 ---
@@ -263,4 +268,5 @@ This is normal development workflow. Both frontend (Vite on :5173) and backend (
 3. ✅ Retry admin login
 4. ✅ 502 error should be gone
 
-**No code changes are needed.** The authentication system is working correctly.
+The authentication system was working correctly; the missing backend process
+caused the 502. No authentication or JWT changes were needed.

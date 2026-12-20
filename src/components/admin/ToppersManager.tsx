@@ -1,13 +1,19 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Topper } from '../../hooks/useToppers';
 import { useAdminToppers } from '../../hooks/useToppers';
-import { useSingleFlight, useUploadOnceCache } from '../../utils/submissionGuard';
+import { validateImageFile } from '../../utils/imageUpload';
+import { mediaUrl } from '../../utils/mediaUrl';
+import {
+  useSingleFlight,
+  useUploadOnceCache,
+} from '../../utils/submissionGuard';
 import { SectionHeader } from './SectionHeader';
 import { Icon } from '../Icon';
+import { parsePositiveOverallRank, sortOverallToppers } from '../../utils/topperSorting';
 
 interface OverallTopperFormData {
   student_name: string;
-  rank: '1' | '2' | '3' | '';
+  rank: string;
   score: string;
   stream: string;
   centums_scored: string;
@@ -29,6 +35,21 @@ interface SubjectWiseTopperFormData {
   media_id: string | null;
   imageFile: File | null;
   imagePreviewUrl: string | null;
+}
+
+function createEmptySubjectFormData(): SubjectWiseTopperFormData {
+  return {
+    subject: '',
+    student_name: '',
+    score: '',
+    academic_year: new Date().getFullYear().toString(),
+    class_name: '',
+    section: '',
+    stream: '',
+    media_id: null,
+    imageFile: null,
+    imagePreviewUrl: null,
+  };
 }
 
 interface ToppersManagerProps {
@@ -56,18 +77,10 @@ export function ToppersManager({ gradeLevel }: ToppersManagerProps = {}) {
     imagePreviewUrl: null,
   });
 
-  const [subjectFormData, setSubjectFormData] = useState<SubjectWiseTopperFormData>({
-    subject: '',
-    student_name: '',
-    score: '',
-    academic_year: new Date().getFullYear().toString(),
-    class_name: '',
-    section: '',
-    stream: '',
-    media_id: null,
-    imageFile: null,
-    imagePreviewUrl: null,
-  });
+  const [subjectFormData, setSubjectFormData] = useState<SubjectWiseTopperFormData>(
+    createEmptySubjectFormData,
+  );
+  const [subjectPhotoError, setSubjectPhotoError] = useState<string | null>(null);
 
   const { toppers, loading, addTopper, updateTopper, deleteTopper } =
     useAdminToppers(activeGrade === '12' ? '12' : '10');
@@ -77,8 +90,45 @@ export function ToppersManager({ gradeLevel }: ToppersManagerProps = {}) {
   const deleteLock = useSingleFlight();
   const overallMediaCache = useUploadOnceCache();
   const subjectMediaCache = useUploadOnceCache();
+  const subjectFileInputRef = useRef<HTMLInputElement | null>(null);
+  const subjectObjectUrlRef = useRef<string | null>(null);
   const isSubmittingOverall = overallLock.isLocked || overallMediaCache.isUploadingMedia;
   const isSubmittingSubject = subjectLock.isLocked || subjectMediaCache.isUploadingMedia;
+
+  const revokeSubjectPreviewObjectUrl = () => {
+    if (subjectObjectUrlRef.current) {
+      URL.revokeObjectURL(subjectObjectUrlRef.current);
+      subjectObjectUrlRef.current = null;
+    }
+  };
+
+  const resetSubjectFormState = () => {
+    revokeSubjectPreviewObjectUrl();
+    subjectMediaCache.resetAll();
+    setSubjectFormData(createEmptySubjectFormData());
+    setEditingSubjectTopperId(null);
+    setShowAddSubjectForm(false);
+    setSubjectPhotoError(null);
+    if (subjectFileInputRef.current) {
+      subjectFileInputRef.current.value = '';
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      revokeSubjectPreviewObjectUrl();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (gradeLevel) {
+      setActiveGrade(gradeLevel);
+      overallMediaCache.resetAll();
+      setShowAddOverallForm(false);
+      setEditingTopperId(null);
+      resetSubjectFormState();
+    }
+  }, [gradeLevel]);
 
   const gradeValue = activeGrade === '12' ? '12' : '10';
   const overallToppers = toppers.filter(
@@ -109,7 +159,8 @@ export function ToppersManager({ gradeLevel }: ToppersManagerProps = {}) {
 
   const handleEditOverallClick = (topper: Topper) => {
     overallMediaCache.resetAll();
-    const rankValue = topper.rank ? String(topper.rank) as '1' | '2' | '3' : '';
+    const rankValue =
+      topper.rank !== null && topper.rank !== undefined ? String(topper.rank) : '';
     setOverallFormData({
       student_name: topper.student_name,
       rank: rankValue,
@@ -143,20 +194,9 @@ export function ToppersManager({ gradeLevel }: ToppersManagerProps = {}) {
         return;
       }
 
-      // Check for duplicate rank in same grade and academic year
-      const academicYear = overallFormData.academic_year;
-      const selectedRank = parseInt(overallFormData.rank, 10);
-      const duplicateRank = overallToppers.some(
-        (t) =>
-          t.rank === selectedRank &&
-          t.academic_year === academicYear &&
-          t.id !== editingTopperId
-      );
-
-      if (duplicateRank) {
-        alert(
-          `A topper with Rank ${selectedRank} already exists for academic year ${academicYear}`
-        );
+      const selectedRank = parsePositiveOverallRank(overallFormData.rank);
+      if (selectedRank === null) {
+        alert('Please enter a valid positive whole number for Rank (e.g., 1, 2, 3, 4)');
         return;
       }
 
@@ -176,7 +216,7 @@ export function ToppersManager({ gradeLevel }: ToppersManagerProps = {}) {
           academic_year: overallFormData.academic_year,
           score: overallFormData.score,
           stream: overallFormData.stream,
-          rank: parseInt(overallFormData.rank, 10),
+          rank: selectedRank,
           subject: null,
           achievement: null,
           centums_scored: centumScore,
@@ -217,24 +257,19 @@ export function ToppersManager({ gradeLevel }: ToppersManagerProps = {}) {
 
   // Handle Subject-wise Topper Form
   const handleAddSubjectClick = () => {
+    revokeSubjectPreviewObjectUrl();
     subjectMediaCache.resetAll();
-    setSubjectFormData({
-      subject: '',
-      student_name: '',
-      score: '',
-      academic_year: new Date().getFullYear().toString(),
-      class_name: '',
-      section: '',
-      stream: '',
-      media_id: null,
-      imageFile: null,
-      imagePreviewUrl: null,
-    });
+    setSubjectFormData(createEmptySubjectFormData());
     setEditingSubjectTopperId(null);
+    setSubjectPhotoError(null);
     setShowAddSubjectForm(true);
+    if (subjectFileInputRef.current) {
+      subjectFileInputRef.current.value = '';
+    }
   };
 
   const handleEditSubjectClick = (topper: Topper) => {
+    revokeSubjectPreviewObjectUrl();
     subjectMediaCache.resetAll();
     setSubjectFormData({
       subject: topper.subject || '',
@@ -246,17 +281,73 @@ export function ToppersManager({ gradeLevel }: ToppersManagerProps = {}) {
       stream: topper.stream || '',
       media_id: topper.media_id,
       imageFile: null,
-      imagePreviewUrl: topper.media?.imageUrl || null,
+      imagePreviewUrl: mediaUrl(topper.media),
     });
     setEditingSubjectTopperId(topper.id);
+    setSubjectPhotoError(null);
     setShowAddSubjectForm(true);
+    if (subjectFileInputRef.current) {
+      subjectFileInputRef.current.value = '';
+    }
+  };
+
+  const handleSubjectFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || subjectLock.inFlightRef.current || subjectMediaCache.uploadingFileRef.current) {
+      return;
+    }
+
+    const validationError = validateImageFile(file);
+    if (validationError) {
+      setSubjectPhotoError(validationError.message);
+      if (subjectFileInputRef.current) {
+        subjectFileInputRef.current.value = '';
+      }
+      return;
+    }
+
+    revokeSubjectPreviewObjectUrl();
+    subjectMediaCache.invalidateFile();
+    subjectMediaCache.resetSaveKey();
+    const previewUrl = URL.createObjectURL(file);
+    subjectObjectUrlRef.current = previewUrl;
+
+    setSubjectPhotoError(null);
+    setSubjectFormData((prev) => ({
+      ...prev,
+      imageFile: file,
+      imagePreviewUrl: previewUrl,
+    }));
+  };
+
+  const handleRemoveSubjectPhoto = () => {
+    if (subjectLock.inFlightRef.current || subjectMediaCache.uploadingFileRef.current) {
+      return;
+    }
+    revokeSubjectPreviewObjectUrl();
+    subjectMediaCache.invalidateFile();
+    subjectMediaCache.resetSaveKey();
+    setSubjectPhotoError(null);
+    setSubjectFormData((prev) => ({
+      ...prev,
+      imageFile: null,
+      imagePreviewUrl: null,
+      media_id: null,
+    }));
+    if (subjectFileInputRef.current) {
+      subjectFileInputRef.current.value = '';
+    }
   };
 
   const handleSubmitSubject = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
     await subjectLock.runExclusive(async () => {
-      if (!subjectFormData.subject || !subjectFormData.student_name || !subjectFormData.score) {
+      if (
+        !subjectFormData.subject.trim() ||
+        !subjectFormData.student_name.trim() ||
+        !subjectFormData.score.trim()
+      ) {
         alert('Please fill in all required fields');
         return;
       }
@@ -267,7 +358,7 @@ export function ToppersManager({ gradeLevel }: ToppersManagerProps = {}) {
         if (subjectFormData.imageFile) {
           mediaId = await subjectMediaCache.uploadOnce(
             subjectFormData.imageFile,
-            subjectFormData.student_name,
+            subjectFormData.student_name.trim(),
           );
         }
 
@@ -289,6 +380,7 @@ export function ToppersManager({ gradeLevel }: ToppersManagerProps = {}) {
         };
 
         const saveKey = subjectMediaCache.getSaveKey();
+
         if (editingSubjectTopperId) {
           await updateTopper(editingSubjectTopperId, topperData, saveKey);
           alert('Subject-wise topper updated successfully');
@@ -297,21 +389,7 @@ export function ToppersManager({ gradeLevel }: ToppersManagerProps = {}) {
           alert('Subject-wise topper added successfully');
         }
 
-        subjectMediaCache.resetAll();
-        setShowAddSubjectForm(false);
-        setEditingSubjectTopperId(null);
-        setSubjectFormData({
-          subject: '',
-          student_name: '',
-          score: '',
-          academic_year: new Date().getFullYear().toString(),
-          class_name: '',
-          section: '',
-          stream: '',
-          media_id: null,
-          imageFile: null,
-          imagePreviewUrl: null,
-        });
+        resetSubjectFormState();
       } catch (error) {
         alert(`Failed to save topper: ${error instanceof Error ? error.message : 'Unknown error'}`);
       }
@@ -326,6 +404,14 @@ export function ToppersManager({ gradeLevel }: ToppersManagerProps = {}) {
 
       try {
         await deleteTopper(topperId);
+        if (editingSubjectTopperId === topperId) {
+          resetSubjectFormState();
+        }
+        if (editingTopperId === topperId) {
+          overallMediaCache.resetAll();
+          setShowAddOverallForm(false);
+          setEditingTopperId(null);
+        }
         alert('Topper deleted successfully');
       } catch (error) {
         alert(`Failed to delete topper: ${error instanceof Error ? error.message : 'Unknown error'}`);
@@ -348,8 +434,10 @@ export function ToppersManager({ gradeLevel }: ToppersManagerProps = {}) {
             key={grade}
             onClick={() => {
               setActiveGrade(grade);
+              overallMediaCache.resetAll();
               setShowAddOverallForm(false);
-              setShowAddSubjectForm(false);
+              setEditingTopperId(null);
+              resetSubjectFormState();
             }}
             className={`px-6 py-3 rounded-lg font-semibold transition-colors ${
               activeGrade === grade
@@ -369,8 +457,10 @@ export function ToppersManager({ gradeLevel }: ToppersManagerProps = {}) {
             key={tab}
             onClick={() => {
               setActiveTab(tab);
+              overallMediaCache.resetAll();
               setShowAddOverallForm(false);
-              setShowAddSubjectForm(false);
+              setEditingTopperId(null);
+              resetSubjectFormState();
             }}
             className={`px-6 py-3 font-semibold transition-colors border-b-2 ${
               activeTab === tab
@@ -420,24 +510,27 @@ export function ToppersManager({ gradeLevel }: ToppersManagerProps = {}) {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-semibold text-school-navy">
+                  <label
+                    htmlFor="overall-topper-rank"
+                    className="block text-sm font-semibold text-school-navy"
+                  >
                     Rank *
                   </label>
-                  <select
+                  <input
+                    id="overall-topper-rank"
+                    type="number"
+                    min="1"
+                    step="1"
                     value={overallFormData.rank}
                     onChange={(e) =>
                       setOverallFormData({
                         ...overallFormData,
-                        rank: e.target.value as '1' | '2' | '3' | '',
+                        rank: e.target.value,
                       })
                     }
                     className="mt-2 w-full rounded-lg border border-school-navy/20 px-4 py-2 text-school-navy focus:border-school-gold focus:outline-none"
-                  >
-                    <option value="">Select Rank</option>
-                    <option value="1">1st Place</option>
-                    <option value="2">2nd Place</option>
-                    <option value="3">3rd Place</option>
-                  </select>
+                    placeholder="Enter rank (e.g., 1, 2, 3, 4)"
+                  />
                 </div>
 
                 <div>
@@ -685,8 +778,7 @@ export function ToppersManager({ gradeLevel }: ToppersManagerProps = {}) {
                 No overall toppers added yet. Click "Add Overall Topper" to create one.
               </div>
             ) : (
-              overallToppers
-                .sort((a, b) => (a.rank || 0) - (b.rank || 0))
+              sortOverallToppers(overallToppers)
                 .map((topper) => (
                   <div
                     key={topper.id}
@@ -853,41 +945,6 @@ export function ToppersManager({ gradeLevel }: ToppersManagerProps = {}) {
                   />
                 </div>
 
-                {/* Photo Upload */}
-                <div>
-                  <label className="block text-sm font-semibold text-school-navy">
-                    Student Photograph
-                  </label>
-                  {subjectFormData.imagePreviewUrl && (
-                    <div className="mt-2 mb-4">
-                      <img
-                        src={subjectFormData.imagePreviewUrl}
-                        alt="Preview"
-                        className="h-32 w-24 rounded-lg object-cover border-2 border-school-navy/10"
-                      />
-                    </div>
-                  )}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    disabled={isSubmittingSubject}
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file && !subjectLock.inFlightRef.current) {
-                        subjectMediaCache.invalidateFile();
-                        subjectMediaCache.resetSaveKey();
-                        setSubjectFormData((prev) => ({
-                          ...prev,
-                          imageFile: file,
-                          imagePreviewUrl: URL.createObjectURL(file),
-                          media_id: null,
-                        }));
-                      }
-                    }}
-                    className="mt-2 w-full rounded-lg border border-school-navy/20 px-4 py-2 text-school-navy disabled:opacity-50"
-                  />
-                </div>
-
                 {/* Class */}
                 <div>
                   <label className="block text-sm font-semibold text-school-navy">
@@ -938,6 +995,59 @@ export function ToppersManager({ gradeLevel }: ToppersManagerProps = {}) {
                   </div>
                 )}
 
+                {/* Topper Photo Upload */}
+                <div>
+                  <label
+                    htmlFor="subject-topper-photo"
+                    className="block text-sm font-semibold text-school-navy"
+                  >
+                    {subjectFormData.imagePreviewUrl
+                      ? 'Topper Photo Upload (Select a file to replace)'
+                      : 'Topper Photo Upload'}
+                  </label>
+                  <div className="mt-2 space-y-3">
+                    {subjectFormData.imagePreviewUrl && (
+                      <div className="flex items-center gap-4">
+                        <div className="relative h-20 w-16 shrink-0 overflow-hidden rounded-lg border border-school-navy/20 bg-school-cream-alt">
+                          <img
+                            src={subjectFormData.imagePreviewUrl}
+                            alt={subjectFormData.student_name || 'Topper photo preview'}
+                            className="h-full w-full object-cover object-top"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          disabled={isSubmittingSubject}
+                          onClick={handleRemoveSubjectPhoto}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 transition-colors hover:bg-red-100 disabled:opacity-50"
+                          title="Remove photo"
+                        >
+                          <Icon name="trash" className="h-4 w-4" />
+                          Remove Photo
+                        </button>
+                      </div>
+                    )}
+                    <input
+                      id="subject-topper-photo"
+                      ref={subjectFileInputRef}
+                      type="file"
+                      accept="image/jpeg,image/jpg,image/png,image/webp"
+                      disabled={isSubmittingSubject}
+                      onChange={handleSubjectFileChange}
+                      className="block w-full text-sm text-school-muted
+                        file:mr-3 file:rounded-lg file:border-0 file:bg-school-gold file:px-4 file:py-2 file:text-sm file:font-semibold file:text-school-navy file:cursor-pointer hover:file:bg-school-gold-hover disabled:opacity-50"
+                    />
+                    <p className="text-xs text-school-muted">
+                      Optional. Accepted formats: JPG, JPEG, PNG, or WebP (max 5MB).
+                    </p>
+                    {subjectPhotoError && (
+                      <p role="alert" className="text-xs font-medium text-red-600">
+                        {subjectPhotoError}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
                 <div className="flex gap-4">
                   <button
                     type="submit"
@@ -959,10 +1069,13 @@ export function ToppersManager({ gradeLevel }: ToppersManagerProps = {}) {
                     type="button"
                     disabled={isSubmittingSubject}
                     onClick={() => {
-                      if (subjectLock.inFlightRef.current) return;
-                      subjectMediaCache.resetAll();
-                      setShowAddSubjectForm(false);
-                      setEditingSubjectTopperId(null);
+                      if (
+                        subjectLock.inFlightRef.current ||
+                        subjectMediaCache.uploadingFileRef.current
+                      ) {
+                        return;
+                      }
+                      resetSubjectFormState();
                     }}
                     className="rounded-lg bg-white border border-school-navy/20 px-6 py-3 font-semibold text-school-navy transition-colors hover:bg-school-cream disabled:opacity-50"
                   >
@@ -983,52 +1096,74 @@ export function ToppersManager({ gradeLevel }: ToppersManagerProps = {}) {
               </div>
             ) : (
               <div className="rounded-2xl border border-school-navy/10 bg-white overflow-hidden">
-                <table className="w-full">
-                  <thead>
-                    <tr className="border-b border-school-navy/10 bg-school-cream">
-                      <th className="text-left px-6 py-4 font-semibold text-school-navy">Subject</th>
-                      <th className="text-left px-6 py-4 font-semibold text-school-navy">
-                        Student Name
-                      </th>
-                      <th className="text-left px-6 py-4 font-semibold text-school-navy">Score</th>
-                      <th className="text-left px-6 py-4 font-semibold text-school-navy">Year</th>
-                      <th className="text-center px-6 py-4 font-semibold text-school-navy">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {subjectWiseToppers.map((topper) => (
-                      <tr
-                        key={topper.id}
-                        className="border-b border-school-navy/10 hover:bg-school-cream-alt transition-colors"
-                      >
-                        <td className="px-6 py-4 text-school-navy font-semibold">{topper.subject}</td>
-                        <td className="px-6 py-4 text-school-navy">{topper.student_name}</td>
-                        <td className="px-6 py-4 text-school-muted">{topper.score}</td>
-                        <td className="px-6 py-4 text-school-muted">
-                          {topper.academic_year || 'N/A'}
-                        </td>
-                        <td className="px-6 py-4 text-center">
-                          <div className="flex gap-2 justify-center">
-                            <button
-                              onClick={() => handleEditSubjectClick(topper)}
-                              className="rounded-lg bg-school-gold/10 p-2 text-school-gold transition-colors hover:bg-school-gold/20"
-                              title="Edit"
-                            >
-                              <Icon name="pencil" className="h-4 w-4" />
-                            </button>
-                            <button
-                              onClick={() => handleDelete(topper.id)}
-                              className="rounded-lg bg-red-100 p-2 text-red-600 transition-colors hover:bg-red-200"
-                              title="Delete"
-                            >
-                              <Icon name="trash" className="h-4 w-4" />
-                            </button>
-                          </div>
-                        </td>
+                <div className="overflow-x-auto">
+                  <table className="w-full">
+                    <thead>
+                      <tr className="border-b border-school-navy/10 bg-school-cream">
+                        <th className="text-left px-6 py-4 font-semibold text-school-navy">Photo</th>
+                        <th className="text-left px-6 py-4 font-semibold text-school-navy">Subject</th>
+                        <th className="text-left px-6 py-4 font-semibold text-school-navy">
+                          Student Name
+                        </th>
+                        <th className="text-left px-6 py-4 font-semibold text-school-navy">Score</th>
+                        <th className="text-left px-6 py-4 font-semibold text-school-navy">Year</th>
+                        <th className="text-center px-6 py-4 font-semibold text-school-navy">Actions</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {subjectWiseToppers.map((topper) => {
+                        const photoUrl = mediaUrl(topper.media);
+                        return (
+                          <tr
+                            key={topper.id}
+                            className="border-b border-school-navy/10 hover:bg-school-cream-alt transition-colors"
+                          >
+                            <td className="px-6 py-4">
+                              {photoUrl ? (
+                                <img
+                                  src={photoUrl}
+                                  alt={topper.student_name}
+                                  className="h-10 w-10 rounded-md object-cover object-top border border-school-navy/10 bg-school-cream-alt"
+                                />
+                              ) : (
+                                <div
+                                  className="flex h-10 w-10 items-center justify-center rounded-md border border-school-navy/10 bg-school-cream-alt text-school-muted"
+                                  title="No photo uploaded"
+                                >
+                                  <Icon name="image" className="h-4 w-4" />
+                                </div>
+                              )}
+                            </td>
+                            <td className="px-6 py-4 text-school-navy font-semibold">{topper.subject}</td>
+                            <td className="px-6 py-4 text-school-navy">{topper.student_name}</td>
+                            <td className="px-6 py-4 text-school-muted">{topper.score}</td>
+                            <td className="px-6 py-4 text-school-muted">
+                              {topper.academic_year || 'N/A'}
+                            </td>
+                            <td className="px-6 py-4 text-center">
+                              <div className="flex gap-2 justify-center">
+                                <button
+                                  onClick={() => handleEditSubjectClick(topper)}
+                                  className="rounded-lg bg-school-gold/10 p-2 text-school-gold transition-colors hover:bg-school-gold/20"
+                                  title="Edit"
+                                >
+                                  <Icon name="pencil" className="h-4 w-4" />
+                                </button>
+                                <button
+                                  onClick={() => handleDelete(topper.id)}
+                                  className="rounded-lg bg-red-100 p-2 text-red-600 transition-colors hover:bg-red-200"
+                                  title="Delete"
+                                >
+                                  <Icon name="trash" className="h-4 w-4" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
           </div>

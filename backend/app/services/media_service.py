@@ -12,10 +12,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.models.content import (
+    Club,
+    ClubPhoto,
     ContentItem,
+    ExtracurricularActivity,
+    ExtracurricularActivityPhoto,
     GalleryImage,
     LeadershipProfile,
+    SchoolLandDonor,
     SchoolSection,
+    SocietyMember,
+    Teacher,
     Topper,
 )
 from app.models.content_record import ContentRecordMedia
@@ -415,6 +422,13 @@ async def _count_media_references(session: AsyncSession, media_id: UUID) -> int:
         (ContentItem, ContentItem.media_id),
         (PhotoConfiguration, PhotoConfiguration.media_id),
         (ContentRecordMedia, ContentRecordMedia.media_id),
+        (Club, Club.media_id),
+        (ClubPhoto, ClubPhoto.media_id),
+        (ExtracurricularActivity, ExtracurricularActivity.cover_media_id),
+        (ExtracurricularActivityPhoto, ExtracurricularActivityPhoto.media_id),
+        (SchoolLandDonor, SchoolLandDonor.media_id),
+        (SocietyMember, SocietyMember.media_id),
+        (Teacher, Teacher.media_id),
     )
     try:
         total = 0

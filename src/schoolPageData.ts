@@ -28,28 +28,27 @@ export type SchoolPageConfig = {
   sections: SchoolPageSection[];
 };
 
-const editablePlaceholder =
-  "School-verified information to be added. Replace this editable placeholder with confirmed details.";
-
 export const schoolPages: Record<string, SchoolPageConfig> = {
   nursery: {
     title: "Nursery and Primary",
     hero: {
       images: [campusImages.hero[0], campusImages.sports, campusImages.principal],
       slides: [
-        { badge: "Nursery and Primary", title: "A Warm Start to Learning", description: "Explore the Nursery and Primary section. Add a school-approved introduction and learning environment details here." },
-        { badge: "Discover", title: "Room to Explore and Grow", description: "Share confirmed information about the Nursery and Primary learning spaces and early experiences here." },
-        { badge: "Every Day", title: "Learning Through New Experiences", description: "Add details about the activities and daily learning experiences offered in Nursery and Primary." },
+        { badge: "Nursery and Primary", title: "A Warm Start to Learning", description: "Explore the Nursery and Primary section." },
+        { badge: "Discover", title: "Room to Explore and Grow", description: "" },
+        { badge: "Every Day", title: "Learning Through New Experiences", description: "" },
       ],
       firstSectionId: "nursery-about",
     },
     sections: [
-      { id: "nursery-about", title: "About", description: editablePlaceholder },
-      { id: "nursery-principal", title: "Principal", description: editablePlaceholder },
-      { id: "nursery-classes", title: "Classes", description: editablePlaceholder },
-      { id: "nursery-learning", title: "Learning Activities", description: editablePlaceholder },
-      { id: "nursery-calendar", title: "Academic Calendar", description: editablePlaceholder },
-      { id: "nursery-extracurricular", title: "Extracurricular Activities", description: editablePlaceholder },
+      { id: "nursery-about", title: "About", description: "" },
+      { id: "nursery-principal", title: "Principal", description: "" },
+      { id: "nursery-classes", title: "Classes", description: "" },
+      { id: "nursery-learning", title: "Learning Activities", description: "" },
+      { id: "nursery-calendar", title: "Academic Calendar", description: "" },
+      { id: "nursery-toppers", title: "Overall Toppers", description: "" },
+      { id: "nursery-extracurricular", title: "Extracurricular Activities", description: "" },
+      { id: "nursery-teachers", title: "Teachers", description: "" },
     ],
   },
   primary: {
@@ -57,19 +56,21 @@ export const schoolPages: Record<string, SchoolPageConfig> = {
     hero: {
       images: [primaryIntroImage3, primaryIntroImage2, primaryIntroImage1],
       slides: [
-        { badge: "Primary", title: "Building Strong Foundations", description: "Explore the Primary section. Add the school's verified educational overview here." },
-        { badge: "Learning", title: "Curiosity in Every Classroom", description: "Share confirmed information about teaching approaches and the Primary learning experience here." },
-        { badge: "Growing", title: "Skills for the Next Step", description: "Add verified details about Primary classes and student activities here." },
+        { badge: "Primary", title: "Building Strong Foundations", description: "Explore the Primary section." },
+        { badge: "Learning", title: "Curiosity in Every Classroom", description: "" },
+        { badge: "Growing", title: "Skills for the Next Step", description: "" },
       ],
       firstSectionId: "primary-about",
     },
     sections: [
-      { id: "primary-about", title: "About Primary", description: editablePlaceholder },
-      { id: "primary-principal", title: "Principal", description: editablePlaceholder },
-      { id: "primary-classes", title: "Classes", description: editablePlaceholder },
-      { id: "primary-learning", title: "Learning Activities", description: editablePlaceholder },
-      { id: "primary-calendar", title: "Academic Calendar", description: editablePlaceholder },
-      { id: "primary-extracurricular", title: "Extracurricular Activities", description: editablePlaceholder },
+      { id: "primary-about", title: "About Primary", description: "" },
+      { id: "primary-principal", title: "Principal", description: "" },
+      { id: "primary-classes", title: "Classes", description: "" },
+      { id: "primary-learning", title: "Learning Activities", description: "" },
+      { id: "primary-calendar", title: "Academic Calendar", description: "" },
+      { id: "primary-toppers", title: "Overall Toppers", description: "" },
+      { id: "primary-extracurricular", title: "Extracurricular Activities", description: "" },
+      { id: "primary-teachers", title: "Teachers", description: "" },
     ],
   },
   "higher-secondary": {
@@ -81,30 +82,29 @@ export const schoolPages: Record<string, SchoolPageConfig> = {
         higherSecondaryIntroImage1,
       ],
       slides: [
-        { badge: "Higher Secondary", title: "Preparing for What Comes Next", description: "Explore the Higher Secondary section. Add a school-approved introduction here." },
-        { badge: "Academic Journey", title: "Focus, Discover, Develop", description: "Share verified details about courses and academic learning when confirmed by the school." },
-        { badge: "Student Life", title: "Learning Beyond the Classroom", description: "Add approved information about activities and opportunities available to students." },
+        { badge: "Higher Secondary", title: "Preparing for What Comes Next", description: "Explore the Higher Secondary section." },
+        { badge: "Academic Journey", title: "Focus, Discover, Develop", description: "" },
+        { badge: "Student Life", title: "Learning Beyond the Classroom", description: "" },
       ],
       firstSectionId: "higher-about",
     },
     sections: [
-      { id: "higher-about", title: "About", description: editablePlaceholder },
-      { id: "higher-principal", title: "Principal", description: editablePlaceholder },
+      { id: "higher-about", title: "About", description: "" },
+      { id: "higher-principal", title: "Principal", description: "" },
       {
         id: "higher-courses",
         title: "Courses Offered",
-        description:
-          "Course groups and combinations have not been verified. Add only offerings confirmed by the school.",
+        description: "",
       },
-      { id: "higher-classes", title: "Classes", description: editablePlaceholder },
-      { id: "higher-academic-information", title: "Academic Information", description: editablePlaceholder },
-      { id: "higher-achievers", title: "Achievers", description: editablePlaceholder },
-      { id: "higher-alumni", title: "Alumni Details", description: editablePlaceholder },
-      { id: "higher-sports", title: "Sports Categories", description: editablePlaceholder },
-      { id: "higher-sports-achievements", title: "Sports Achievements", description: editablePlaceholder },
-      { id: "higher-clubs", title: "Clubs", description: editablePlaceholder },
-      { id: "higher-calendar", title: "Academic Calendar", description: editablePlaceholder },
-      { id: "higher-extracurricular", title: "Extracurricular Activities", description: editablePlaceholder },
+      { id: "higher-classes", title: "Classes", description: "" },
+      { id: "higher-academic-information", title: "Academic Information", description: "" },
+      { id: "higher-achievers", title: "Achievers", description: "" },
+      { id: "higher-alumni", title: "Alumni Details", description: "" },
+      { id: "higher-sports", title: "Sports Categories", description: "" },
+      { id: "higher-sports-achievements", title: "Sports Achievements", description: "" },
+      { id: "higher-clubs", title: "Clubs", description: "" },
+      { id: "higher-extracurricular", title: "Extracurricular Activities", description: "" },
+      { id: "higher-teachers", title: "Teachers", description: "" },
     ],
   },
 };

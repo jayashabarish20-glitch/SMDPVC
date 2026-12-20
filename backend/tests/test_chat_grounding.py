@@ -47,10 +47,11 @@ def record(key: str, description: object) -> ContentRecord:
 
 
 async def seed_everything(session: AsyncSession) -> None:
-    cal = media("hs-calendar")
+    primary_cal = media("primary-calendar")
+    legacy_hs_cal = media("hs-calendar")
     pdf = media("midterm")
     pending_cal = media("nursery-calendar-old", pending=True)
-    session.add_all([cal, pdf, pending_cal])
+    session.add_all([primary_cal, legacy_hs_cal, pdf, pending_cal])
     await session.flush()
     session.add_all([
         AboutSection(section_key="primary", description="Primary builds strong basics."),
@@ -75,7 +76,8 @@ async def seed_everything(session: AsyncSession) -> None:
         Topper(student_name="Kavya", grade_level="12", academic_year="2026", score="590/600", stream="Bio Maths",
                rank=1, class_name="XII-A", section="A", centums_scored=2, centum_subjects=["Maths", "Physics"],
                achievement="internal note not shown on site", is_published=True),
-        PhotoConfiguration(config_key="academic-calendar.higher-secondary", media_id=cal.id, display_order=0),
+        PhotoConfiguration(config_key="academic-calendar.primary", media_id=primary_cal.id, display_order=0),
+        PhotoConfiguration(config_key="academic-calendar.higher-secondary", media_id=legacy_hs_cal.id, display_order=0),
         PhotoConfiguration(config_key="academic-calendar.nursery", media_id=pending_cal.id, display_order=0),
         # Not displayed anywhere on the public website -> must NOT be used:
         Achievement(category="academic", title="Unshown Achievement", is_published=True),
@@ -108,7 +110,7 @@ async def test_every_integrated_category_is_retrieved_with_deep_link(session: As
         "Academic Information: Mid Term Schedule": ("/higher-secondary#higher-academic-information", "midterm.pdf"),
         "Alumni: Arun": ("/higher-secondary#higher-alumni", "Now a doctor."),
         "Achiever (HSC / Class 12): Kavya": ("/higher-secondary#higher-achievers", "Centum subjects: Maths, Physics"),
-        "Higher Secondary Academic Calendar": ("/higher-secondary#higher-calendar", "hs-calendar.pdf"),
+        "Primary Academic Calendar": ("/primary#primary-calendar", "primary-calendar.pdf"),
     }
     for title, (url, fragment) in expected.items():
         assert title in docs, f"missing category doc: {title}"
@@ -122,9 +124,11 @@ async def test_unpublished_or_undisplayed_data_is_excluded(session: AsyncSession
     docs = await knowledge.load_public_documents(session)
     blob = "\n".join(f"{d.title} {d.text}" for d in docs)
     for absent in ["Hidden Item", "Unpublished Alum", "Unshown Achievement", "NOT-ON-WEBSITE",
-                   "internal note not shown on site", "nursery-calendar-old"]:
+                   "internal note not shown on site", "nursery-calendar-old", "hs-calendar"]:
         assert absent not in blob, absent
     assert "Nursery Academic Calendar" not in [d.title for d in docs]  # its only PDF is being deleted
+    assert "Higher Secondary Academic Calendar" not in [d.title for d in docs]
+    assert "higher-calendar" not in frontend_section_ids()
 
 
 @pytest.mark.asyncio

@@ -1,6 +1,8 @@
 import { useState, useMemo, useEffect } from 'react';
-import { useToppers } from '../hooks/useToppers';
+import { useToppers, type Topper } from '../hooks/useToppers';
+import { mediaUrl } from '../utils/mediaUrl';
 import { Icon } from './Icon';
+import { sortOverallToppers } from '../utils/topperSorting';
 
 interface AchieversSectionProps {
   gradeLevel: '10' | '12';
@@ -48,7 +50,9 @@ export function AchieversSection({ gradeLevel }: AchieversSectionProps) {
     ? toppers.filter((t) => t.academic_year === currentYear)
     : [];
 
-  const overallToppers = toppersForYear.filter((t) => t.rank !== null && t.rank !== undefined);
+  const overallToppers = sortOverallToppers(
+    toppersForYear.filter((t) => t.rank !== null && t.rank !== undefined),
+  );
   const subjectWiseToppers = toppersForYear.filter((t) => t.subject !== null && t.subject !== undefined);
 
   // Filter subject-wise by search
@@ -164,7 +168,7 @@ interface OverallTopperCardProps {
 }
 
 function OverallTopperCard({ topper, gradeLevel }: OverallTopperCardProps) {
-  const rank = topper.rank as 1 | 2 | 3;
+  const rank = Number(topper.rank);
 
   return (
     <div className="min-w-0 max-w-full overflow-hidden bg-white rounded-2xl border border-school-navy/5 p-4 sm:p-6 shadow-md hover:shadow-lg transition-shadow">
@@ -235,17 +239,20 @@ function OverallTopperCard({ topper, gradeLevel }: OverallTopperCardProps) {
 }
 
 interface MedalComponentProps {
-  rank: 1 | 2 | 3;
+  rank: number;
 }
 
 function MedalComponent({ rank }: MedalComponentProps) {
-  const medalColors = {
+  const medalColors: Record<number, { medal: string; ribbon: string }> = {
     1: { medal: '#FFD700', ribbon: '#DC143C' },
     2: { medal: '#C0C0C0', ribbon: '#808080' },
     3: { medal: '#CD7F32', ribbon: '#8B4513' },
   };
 
-  const colors = medalColors[rank];
+  const colors = medalColors[rank] ?? {
+    medal: '#E2E8F0',
+    ribbon: '#0B1736',
+  };
 
   return (
     <svg viewBox="0 0 80 100" className="h-[60px] w-[48px] sm:h-[100px] sm:w-[80px] lg:h-[76px] lg:w-[60px] xl:h-[100px] xl:w-[80px] drop-shadow-lg">
@@ -269,7 +276,7 @@ function MedalComponent({ rank }: MedalComponentProps) {
         y="62"
         textAnchor="middle"
         dominantBaseline="middle"
-        fontSize="28"
+        fontSize={rank >= 10 ? '22' : '28'}
         fontWeight="bold"
         fill="rgba(0,0,0,0.8)"
         fontFamily="serif"
@@ -280,38 +287,38 @@ function MedalComponent({ rank }: MedalComponentProps) {
   );
 }
 
-interface SubjectWiseCardProps {
-  topper: any;
+export interface SubjectWiseCardProps {
+  topper: Topper;
   gradeLevel: '10' | '12';
 }
 
-function SubjectWiseCard({ topper, gradeLevel }: SubjectWiseCardProps) {
+export function SubjectWiseCard({ topper, gradeLevel }: SubjectWiseCardProps) {
+  const photoUrl = mediaUrl(topper.media);
+  const [failedPhotoUrl, setFailedPhotoUrl] = useState<string | null>(null);
+  const showPhoto = Boolean(photoUrl && failedPhotoUrl !== photoUrl);
+
   return (
     <div className="min-w-0 max-w-full bg-gray-50 rounded-lg p-3.5 sm:p-4 border border-school-navy/5 hover:shadow-sm transition-shadow">
-      {/* Vertical layout on small screens (< sm); Horizontal Photo | Details on sm+ */}
-      <div className="flex flex-col items-center text-center gap-3 sm:flex-row sm:items-start sm:text-left">
-        {/* Photo */}
-        <div className="flex-shrink-0">
-          {topper.media?.imageUrl ? (
+      <div className={showPhoto ? 'flex items-start gap-3' : undefined}>
+        {showPhoto && photoUrl && (
+          <div className="shrink-0">
             <img
-              src={topper.media.imageUrl}
+              src={photoUrl}
               alt={topper.student_name}
-              className="h-24 w-20 rounded object-cover object-top border border-school-navy/10"
+              loading="lazy"
+              onError={() => setFailedPhotoUrl(photoUrl)}
+              className="h-14 w-12 sm:h-16 sm:w-14 rounded-md object-cover object-top border border-school-navy/10 bg-white"
             />
-          ) : (
-            <div className="h-24 w-20 rounded bg-gray-200 flex items-center justify-center border border-school-navy/10">
-              <Icon name="image" className="h-5 w-5 text-school-muted" />
-            </div>
-          )}
-        </div>
+          </div>
+        )}
 
         {/* Details */}
-        <div className="w-full flex-1 min-w-0">
+        <div className="w-full min-w-0 flex-1">
           <h4 className="font-semibold text-sm text-school-navy break-words [overflow-wrap:anywhere]">
             {topper.student_name}
           </h4>
 
-          <div className="mt-1 space-y-0.5 text-xs text-school-muted [overflow-wrap:anywhere]">
+          <div className="mt-1.5 space-y-0.5 text-xs text-school-muted [overflow-wrap:anywhere]">
             {topper.class_name && (
               <p>
                 <span className="font-semibold text-school-navy">Class:</span> {topper.class_name}

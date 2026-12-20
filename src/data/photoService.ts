@@ -174,7 +174,6 @@ export interface PhotoConfig {
   higherSecondaryExtracurricularGallery: HigherSecondaryExtracurricularGalleryConfig;
   academicCalendarPrimary: AcademicCalendarData | null;
   academicCalendarNursery: AcademicCalendarData | null;
-  academicCalendarHigherSecondary: AcademicCalendarData | null;
   courseGroups: CourseGroup[];
   lastUpdated: string;
 }
@@ -285,7 +284,6 @@ const defaultPhotoConfig: PhotoConfig = {
   },
   academicCalendarPrimary: null,
   academicCalendarNursery: null,
-  academicCalendarHigherSecondary: null,
   courseGroups: [
     { id: 'group-1', name: 'GROUP 1', order: 1, subjects: ['Tamil', 'English', 'Physics', 'Chemistry', 'Mathematics', 'Biology'] },
     { id: 'group-2', name: 'GROUP 2', order: 2, subjects: ['Tamil', 'English', 'Physics', 'Chemistry', 'Mathematics', 'C.S.'] },
@@ -339,7 +337,6 @@ function loadFromStorage(): PhotoConfig {
         higherSecondaryExtracurricularGallery: parsed.higherSecondaryExtracurricularGallery ?? defaultPhotoConfig.higherSecondaryExtracurricularGallery,
         academicCalendarPrimary: parsed.academicCalendarPrimary ?? defaultPhotoConfig.academicCalendarPrimary,
         academicCalendarNursery: parsed.academicCalendarNursery ?? defaultPhotoConfig.academicCalendarNursery,
-        academicCalendarHigherSecondary: parsed.academicCalendarHigherSecondary ?? defaultPhotoConfig.academicCalendarHigherSecondary,
         courseGroups: parsed.courseGroups ?? defaultPhotoConfig.courseGroups,
       };
     }

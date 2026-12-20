@@ -333,17 +333,6 @@ export function usePhotoConfig() {
     [config.higherSecondaryExtracurricularGallery]
   );
 
-  // Update Higher Secondary Academic Calendar
-  const updateHigherSecondaryAcademicCalendar = useCallback(
-    (calendar: AcademicCalendarData | null) => {
-      const newConfig = updatePhotoConfig({
-        academicCalendarHigherSecondary: calendar,
-      });
-      setConfig(newConfig);
-    },
-    []
-  );
-
   // Add photo to array (hero, alumni, toppers)
   const addPhoto = useCallback(
     (section: string, photo: PhotoMetadata) => {
@@ -439,7 +428,6 @@ export function usePhotoConfig() {
     updateHigherSecondaryExtracurricularGallery,
     updatePrimaryAcademicCalendar,
     updateNurseryAcademicCalendar,
-    updateHigherSecondaryAcademicCalendar,
     updateCourseGroups,
     addPhoto,
     removePhoto,
